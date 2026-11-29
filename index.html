@@ -3,66 +3,73 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#19212c">
+<meta name="theme-color" content="#3250ff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Commissioning">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="application-name" content="ARCSOM Commissioning">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
 <title>ARCSOM Commissioning</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%2319212c'/%3E%3Cpath d='M8.5 10.5l2 2 3.5-3.5M8.5 17.5l2 2 3.5-3.5' stroke='%238fa6ff' stroke-width='2.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M17.5 11h6M17.5 18h6M8.5 24.5h15' stroke='white' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-14 -14 124.5 124.5'%3E%3Crect x='-14' y='-14' width='124.5' height='124.5' fill='%233250ff'/%3E%3Cpolygon fill='%23ffffff' points='3.584 3.584 3.584 33.363 56.046 33.363 56.046 34.521 3.584 58.412 3.584 92.919 38.092 92.919 61.983 40.458 63.141 40.458 63.141 92.919 92.919 92.919 92.919 3.584 3.584 3.584'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&amp;display=swap">
 <style>
-/* ARCSOM Commissioning: field UI for test-script execution.
-   Design system (ui-ux-pro-max): Minimalism & Swiss Style + Accessible & Ethical, flat (no shadows, no gradients).
-   Trust navy as single accent; colour carries status only (pass / fail / n.a. / pending) and is never the only cue.
-   Measured contrast (WCAG): body and secondary text >= 7:1, status labels >= 5.7:1, control borders >= 3:1,
-   both themes. Touch targets >= 44px. Spacing on a 4px grid. Single 560px column, phone first. */
+/* ARCSOM brand (arcsom.plantaflag.com): Digital Blue #3250FF (main), Bright Green #4DF9A5 (calls to action),
+   black and Light Gray #F2F2F2 (support). Titles in Space Grotesk, body in Neue Haas Unica with Arial as the
+   official fallback. Square corners, like the brand buttons. Status colours (pass/fail/n.a./pending) are separate
+   from the brand green so a call to action is never mistaken for a PASS. Measured contrast: text >= 4.5:1
+   (body >= 7:1), control borders >= 3:1, both themes. */
 :root {
-  --bg: #eceff3;
+  --bg: #f2f2f2;            /* Light Gray */
   --surface: #ffffff;
-  --surface-2: #f5f6f8;
-  --line: #d6dbe2;          /* decorative separators */
-  --line-2: #858f9e;        /* control boundaries, 3.3:1 on surface */
-  --fg: #141920;            /* 17.7:1 on surface */
-  --muted: #4d5665;         /* 7.4:1 on surface */
-  --head: #19212c;
+  --surface-2: #f7f7f7;
+  --line: #d9d9d9;
+  --line-2: #808080;        /* control borders, 3.9:1 */
+  --fg: #000000;            /* Black */
+  --muted: #555555;         /* 7.5:1 on white */
+  --head: #3250ff;          /* Digital Blue header, white text 5.6:1 */
   --head-fg: #ffffff;
-  --head-muted: #b4bdc9;    /* 8.5:1 on head */
-  --head-line: #3a4656;
-  --accent: #23418c;        /* trust navy, 9.5:1 with white */
-  --accent-ink: #ffffff;
-  --accent-2: #1b3470;
-  --link: #23418c;
-  --focus: #23418c;
-  --pass: #146c31;  --pass-bg: #e5f3e9;   /* 5.7:1 */
-  --fail: #b0201f;  --fail-bg: #fbe8e8;   /* 5.8:1 */
-  --na: #4d5868;    --na-bg: #eceef2;     /* 6.2:1 */
-  --warn: #8a4f00;  --warn-bg: #fff3df;   /* 6.6:1 */
+  --head-muted: #e3e7ff;    /* 4.6:1 on Digital Blue */
+  --head-line: #8d9bff;
+  --brand: #3250ff;
+  --link: #3250ff;          /* 5.6:1 on white */
+  --focus: #3250ff;
+  --cta: #4df9a5;           /* Bright Green, black text 15.4:1 */
+  --cta-ink: #000000;
+  --cta-2: #2ee88f;
+  --tp-pass: #4df9a5; --tp-fail: #ff9b9b; --tp-na: #d6dcff; --tp-track: #2338d6;
+  --pass: #146c31;  --pass-bg: #e5f3e9;
+  --fail: #b0201f;  --fail-bg: #fbe8e8;
+  --na: #4d5868;    --na-bg: #eceef2;
+  --warn: #8a4f00;  --warn-bg: #fff3df;
   --on-status: #ffffff;
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font: "Neue Haas Unica", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-title: "Space Grotesk", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
-  --r: 2px;
+  --r: 0px;
   --t: .15s;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0e1217; --surface: #161b22; --surface-2: #1c222a; --line: #29313b; --line-2: #66717f;
-    --fg: #e5e8ec; --muted: #a3acb8; --head: #0a0d11; --head-fg: #e5e8ec; --head-muted: #98a2ae; --head-line: #2b333d;
-    --accent: #2f4fa8; --accent-ink: #ffffff; --accent-2: #284594; --link: #8fa6ff; --focus: #8fa6ff;
+    --bg: #0b0b0e; --surface: #141418; --surface-2: #1b1b20; --line: #2a2a31; --line-2: #6e6e78;
+    --fg: #f2f2f2; --muted: #a6a6ad; --head: #000000; --head-fg: #ffffff; --head-muted: #b3b3bd; --head-line: #3a3a44;
+    --brand: #3250ff; --link: #8c9cff; --focus: #8c9cff; --tp-track: #1e1e26; --tp-na: #8e8e99;
     --pass: #57c27a; --pass-bg: #14281b; --fail: #ff7b7c; --fail-bg: #331818; --na: #aab3bf; --na-bg: #232931;
     --warn: #eab058; --warn-bg: #2e2412; --on-status: #0e1217;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0e1217; --surface: #161b22; --surface-2: #1c222a; --line: #29313b; --line-2: #66717f;
-  --fg: #e5e8ec; --muted: #a3acb8; --head: #0a0d11; --head-fg: #e5e8ec; --head-muted: #98a2ae; --head-line: #2b333d;
-  --accent: #2f4fa8; --accent-ink: #ffffff; --accent-2: #284594; --link: #8fa6ff; --focus: #8fa6ff;
+  --bg: #0b0b0e; --surface: #141418; --surface-2: #1b1b20; --line: #2a2a31; --line-2: #6e6e78;
+  --fg: #f2f2f2; --muted: #a6a6ad; --head: #000000; --head-fg: #ffffff; --head-muted: #b3b3bd; --head-line: #3a3a44;
+  --brand: #3250ff; --link: #8c9cff; --focus: #8c9cff; --tp-track: #1e1e26; --tp-na: #8e8e99;
   --pass: #57c27a; --pass-bg: #14281b; --fail: #ff7b7c; --fail-bg: #331818; --na: #aab3bf; --na-bg: #232931;
   --warn: #eab058; --warn-bg: #2e2412; --on-status: #0e1217;
   color-scheme: dark;
@@ -81,7 +88,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button, .btn, a { transition: background-color var(--t), border-color var(--t), color var(--t); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.top :focus-visible { outline-color: #8fa6ff; }
+.top :focus-visible { outline-color: #ffffff; }
 .mono { font-family: var(--mono); }
 .muted { color: var(--muted); }
 .vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -91,24 +98,24 @@ svg { flex: none; }
 /* ---------- header ---------- */
 .top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: var(--head); color: var(--head-fg); }
 .top .bar { display: flex; align-items: center; gap: 8px; min-height: 56px; }
-.brand { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1; margin: 0; font-size: 16px; font-weight: 400; white-space: nowrap; overflow: hidden; }
-.brand b { font-weight: 700; letter-spacing: .1em; }
-.brand span { color: var(--head-muted); padding-left: 8px; border-left: 1px solid var(--head-line); overflow: hidden; text-overflow: ellipsis; }
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; margin: 0; font-family: var(--font-title); font-size: 19px; font-weight: 500; white-space: nowrap; overflow: hidden; }
+.brand svg { width: 28px; height: 28px; }
+.brand span { overflow: hidden; text-overflow: ellipsis; }
 .ttl { flex: 1; min-width: 0; line-height: 1.25; }
-.ttl h1 { margin: 0; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ttl h1 { margin: 0; font-family: var(--font-title); font-size: 17px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ttl small { display: block; font-size: 12px; color: var(--head-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .iconbtn { border: 0; background: transparent; color: var(--head-fg); width: 44px; height: 44px; border-radius: var(--r); display: inline-grid; place-items: center; flex: none; margin: 0 -8px; }
-.iconbtn:active { background: rgba(255,255,255,.12); }
+.iconbtn:active { background: rgba(255,255,255,.18); }
 .iconbtn svg { width: 24px; height: 24px; }
 .sync { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: var(--head-fg); font-size: 13px; font-weight: 600; flex: none; white-space: nowrap; }
-.sync span { border: 1px solid var(--head-line); border-radius: var(--r); padding: 4px 8px; display: inline-flex; align-items: center; gap: 8px; }
+.sync span { border: 1px solid var(--head-line); border-radius: var(--r); padding: 4px 8px; display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-title); font-weight: 500; }
 .sync i { width: 8px; height: 8px; border-radius: 1px; background: var(--head-muted); }
-.sync[data-s="ok"] i { background: #57c27a; }
-.sync[data-s="wait"] i { background: #eab058; }
-.sync[data-s="err"] span { border-color: #c44a4b; }
-.sync[data-s="err"] i { background: #ff7b7c; }
-.sync:active span { background: rgba(255,255,255,.12); }
-.topprog { height: 4px; background: #2b3542; }
+.sync[data-s="ok"] i { background: #4df9a5; }
+.sync[data-s="wait"] i { background: #ffc24d; }
+.sync[data-s="err"] span { background: #ffffff; border-color: #ffffff; color: #b0201f; }
+.sync[data-s="err"] i { background: #b0201f; }
+.sync:active span { background: rgba(255,255,255,.18); }
+.topprog { height: 4px; background: var(--tp-track); }
 .topprog > div { height: 100%; display: flex; }
 .topprog span { display: block; height: 100%; }
 
@@ -116,8 +123,9 @@ svg { flex: none; }
 .page { padding-block: 16px 48px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); min-width: 0; }
 .panel-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
-.panel-h > span:first-child, .lbl { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.panel-h .st { font-size: 13px; font-weight: 600; }
+.panel-h > span:first-child { font-family: var(--font-title); font-size: 15px; font-weight: 500; color: var(--fg); }
+.lbl { font-family: var(--font-title); font-size: 13px; font-weight: 500; color: var(--muted); }
+.panel-h .st { font-size: 13px; font-weight: 500; }
 .panel-b { padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .panel.warn { border-left: 4px solid var(--warn); }
 .panel.err { border-left: 4px solid var(--fail); }
@@ -125,27 +133,27 @@ svg { flex: none; }
 .sub { margin: 0; font-size: 14px; color: var(--muted); }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .actions > :only-child { grid-column: 1 / -1; }
-h2.sec { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 8px 0 -4px; }
+h2.sec { font-family: var(--font-title); font-size: 17px; font-weight: 500; color: var(--fg); margin: 8px 0 -4px; }
 .foot { font-size: 13px; color: var(--muted); margin: 0; }
 
 /* ---------- buttons ---------- */
 .btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 8px 16px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--surface); color: var(--fg); font-size: 15px; font-weight: 600; text-decoration: none; text-align: center; }
 .btn:active { background: var(--surface-2); }
-.btn.primary-sm { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.btn.primary-sm:active { background: var(--accent-2); }
+.btn.primary-sm { background: var(--cta); border-color: var(--cta); color: var(--cta-ink); }
+.btn.primary-sm:active { background: var(--cta-2); border-color: var(--cta-2); }
 .btn.danger { color: var(--fail); }
 .btn-inline { min-height: 44px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--surface); color: var(--fg); font-family: var(--font); font-size: 14px; font-weight: 600; }
 .btn-inline:active { background: var(--surface-2); }
-.primary { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 64px; padding: 12px 16px; border: 0; border-radius: var(--r); background: var(--accent); color: var(--accent-ink); text-align: left; }
-.primary:active { background: var(--accent-2); }
-.primary b { display: block; font-size: 17px; font-weight: 700; }
+.primary { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 64px; padding: 12px 16px; border: 0; border-radius: var(--r); background: var(--cta); color: var(--cta-ink); text-align: left; }
+.primary:active { background: var(--cta-2); }
+.primary b { display: block; font-family: var(--font-title); font-size: 18px; font-weight: 500; }
 .primary > span { min-width: 0; }
 .primary small { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .primary svg { width: 24px; height: 24px; }
 .navgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .navbtn { display: grid; gap: 0; align-content: center; text-align: left; padding: 12px 16px; min-height: 64px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
 .navbtn:active { background: var(--surface-2); }
-.navbtn b { font-size: 15px; font-weight: 600; }
+.navbtn b { font-family: var(--font-title); font-size: 16px; font-weight: 500; }
 .navbtn small { font-size: 13px; color: var(--muted); }
 .navbtn.alert b { color: var(--fail); }
 
@@ -155,12 +163,12 @@ h2.sec { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transfor
 .tally { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: var(--r); }
 .tally > div { padding: 8px 12px; display: grid; gap: 0; }
 .tally > div + div { border-left: 1px solid var(--line); }
-.tally b { font-size: 20px; font-weight: 700; line-height: 1.2; }
+.tally b { font-family: var(--font-title); font-size: 24px; font-weight: 500; line-height: 1.15; }
 .tally .pass { color: var(--pass); } .tally .fail { color: var(--fail); } .tally .na { color: var(--na); }
 
 /* ---------- forms ---------- */
 .field { display: grid; gap: 4px; }
-.field label { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.field label { font-family: var(--font-title); font-size: 14px; font-weight: 500; color: var(--muted); }
 .field input, .field textarea, .search input { width: 100%; min-height: 48px; padding: 8px 12px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--surface); font-size: 16px; }
 .field textarea { min-height: 96px; resize: vertical; line-height: 1.45; }
 .kv { display: grid; grid-template-columns: minmax(7em, 38%) minmax(0, 1fr); margin: 0; font-size: 14px; }
@@ -178,9 +186,9 @@ details.fold p { margin: 0; padding: 0 16px 12px; }
 .toggle { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 16px; min-height: 64px; }
 .toggle + .toggle { border-top: 1px solid var(--line); }
 .toggle span { display: grid; gap: 2px; }
-.toggle b { font-size: 15px; font-weight: 600; }
+.toggle b { font-size: 15px; font-weight: 500; }
 .toggle small { font-size: 13px; color: var(--muted); }
-.toggle input { width: 24px; height: 24px; accent-color: var(--accent); flex: none; }
+.toggle input { width: 24px; height: 24px; accent-color: var(--brand); flex: none; }
 .note { font-size: 14px; color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 16px; }
 .note b { color: var(--fg); }
 .err-text { color: var(--fail); }
@@ -188,7 +196,7 @@ details.fold p { margin: 0; padding: 0 16px 12px; }
 /* ---------- sheets / sections ---------- */
 .sheet-h { padding: 12px 16px; display: grid; gap: 8px; }
 .sheet-h .t { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.sheet-h h3 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .02em; }
+.sheet-h h3 { margin: 0; font-family: var(--font-title); font-size: 17px; font-weight: 500; }
 .sheet-h .n, .secrow .cnt { font-family: var(--mono); font-size: 13px; color: var(--muted); white-space: nowrap; }
 .secrow { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; width: 100%; border: 0; border-top: 1px solid var(--line); background: transparent; text-align: left; padding: 8px 16px; min-height: 56px; }
 .secrow:active { background: var(--surface-2); }
@@ -201,9 +209,9 @@ details.fold p { margin: 0; padding: 0 16px 12px; }
 .listhead { padding-block: 12px 0; display: grid; gap: 8px; }
 .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; }
 .chip { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--surface); font-size: 14px; font-weight: 600; white-space: nowrap; }
-.chip[aria-pressed="true"] { background: var(--head); border-color: var(--head); color: #fff; }
+.chip[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--surface); }
 .items { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
-.grouphdr { padding: 8px 16px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--surface-2); border-top: 1px solid var(--line); }
+.grouphdr { padding: 8px 16px; font-family: var(--font-title); font-size: 14px; font-weight: 500; color: var(--muted); background: var(--surface-2); border-top: 1px solid var(--line); }
 .items > .grouphdr:first-child { border-top: 0; }
 .item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; width: 100%; border: 0; border-top: 1px solid var(--line); background: transparent; text-align: left; padding: 12px 16px; min-height: 56px; }
 .grouphdr + .item, .items > .item:first-child { border-top: 0; }
@@ -218,7 +226,7 @@ details.fold p { margin: 0; padding: 0 16px 12px; }
 .empty { padding: 24px 16px; text-align: center; color: var(--muted); font-size: 15px; }
 
 /* ---------- status labels ---------- */
-.tag { display: inline-block; min-width: 48px; padding: 2px 8px; border-radius: var(--r); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-align: center; white-space: nowrap; }
+.tag { display: inline-block; min-width: 48px; padding: 2px 8px; border-radius: var(--r); font-family: var(--font-title); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-align: center; white-space: nowrap; }
 .tag.pass { background: var(--pass-bg); color: var(--pass); }
 .tag.fail { background: var(--fail-bg); color: var(--fail); }
 .tag.na { background: var(--na-bg); color: var(--na); }
@@ -234,7 +242,7 @@ details.fold p { margin: 0; padding: 0 16px 12px; }
 .card[data-s="NOK"] { border-left-color: var(--fail); }
 .card[data-s="NA"] { border-left-color: var(--na); }
 .tno { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.tno h2 { margin: 0; font-family: var(--mono); font-size: 24px; font-weight: 600; overflow-wrap: anywhere; }
+.tno h2 { margin: 0; font-family: var(--font-title); font-size: 28px; font-weight: 500; overflow-wrap: anywhere; }
 .tdesc { margin: 0; font-size: 18px; line-height: 1.45; overflow-wrap: anywhere; }
 /* details: compact grid, short values two per row, label above value; the 1px gaps form the grid lines */
 .specs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 1px; margin: 0; background: var(--line); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
@@ -283,7 +291,7 @@ details.method p { margin: 0; padding: 0 12px 12px; }
 .nextup span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .verdicts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .vbtn { display: grid; place-items: center; gap: 0; min-height: 68px; border: 2px solid; border-radius: var(--r); background: var(--surface); line-height: 1.15; }
-.vbtn b { font-size: 20px; font-weight: 800; letter-spacing: .06em; }
+.vbtn b { font-family: var(--font-title); font-size: 21px; font-weight: 700; letter-spacing: .04em; }
 .vbtn small { font-family: var(--mono); font-size: 12px; }
 .vbtn.pass { border-color: var(--pass); color: var(--pass); }
 .vbtn.fail { border-color: var(--fail); color: var(--fail); }
@@ -328,11 +336,21 @@ details.method p { margin: 0; padding: 0 12px 12px; }
   body.in-test #toast { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
 }
 
+/* numbers and test identifiers in the brand title face (code-like); monospace stays for data values only */
+.panel-h .mono, .sheet-h .n, .secrow .cnt, .crumb .pos, .primary small .mono, .item .no, .nextup b, .tally .lbl { font-family: var(--font-title); }
+.panel-h .mono { font-size: 15px; font-weight: 500; }
+
+/* ---------- sign-in hero: full official logo, white on Digital Blue ---------- */
+.hero-brand { background: var(--brand); color: #ffffff; padding: 32px 20px 28px; display: grid; gap: 16px; }
+.hero-brand svg { width: min(280px, 80%); height: auto; }
+.hero-brand h2 { margin: 0; font-family: var(--font-title); font-size: 28px; font-weight: 300; }
+.hero-brand p { margin: 0; color: #e3e7ff; font-size: 15px; }
+
 /* ---------- misc ---------- */
 textarea.out { width: 100%; min-height: 200px; font-family: var(--mono); font-size: 13px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--surface); padding: 12px; }
-#toast { position: fixed; left: 50%; transform: translateX(-50%); z-index: 40; bottom: calc(220px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 16px; align-items: center; max-width: calc(100vw - 32px); padding: 4px 4px 4px 16px; min-height: 48px; border: 1px solid #3a4656; border-radius: var(--r); background: var(--head); color: #fff; font-size: 15px; }
+#toast { position: fixed; left: 50%; transform: translateX(-50%); z-index: 40; bottom: calc(220px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 16px; align-items: center; max-width: calc(100vw - 32px); padding: 4px 4px 4px 16px; min-height: 48px; border: 0; border-radius: var(--r); background: #000000; color: #fff; font-size: 15px; }
 #toast span { padding-block: 8px; }
-#toast button { min-height: 44px; padding: 0 12px; border: 0; background: none; color: #b9c6ff; font-weight: 700; }
+#toast button { min-height: 44px; padding: 0 12px; border: 0; background: none; color: #4df9a5; font-weight: 700; }
 body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
 @keyframes slidein { from { transform: translateX(var(--dx, 16px)); opacity: .6; } to { transform: none; opacity: 1; } }
 .card.enter { animation: slidein .15s ease-out; }
@@ -1136,7 +1154,9 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
   }
 
   /* ---------- views ---------- */
-  const BRAND = '<h1 class="brand"><b>ARCSOM</b><span>Commissioning</span></h1>';
+  const ARC_ICON = "<svg aria-hidden=\"true\" focusable=\"false\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 96.5035 96.5037\"><polygon fill=\"#fff\" points=\"3.584 3.584 3.584 33.363 56.046 33.363 56.046 34.521 3.584 58.412 3.584 92.919 38.092 92.919 61.983 40.458 63.141 40.458 63.141 92.919 92.919 92.919 92.919 3.584 3.584 3.584\"/></svg>";   // official ARCSOM icon (white), from the brand package
+  const ARC_LOGO = "<svg role=\"img\" aria-label=\"ARCSOM, Industrial Automation, AI &amp; IoT\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 438.5 96.1\"> <g> <polygon fill=\"#FFFFFF\" points=\"102.3,76.8 105.1,76.8 105.1,88.9 102.3,88.9 102.3,90.9 110.1,90.9 110.1,88.9 107.4,88.9 107.4,76.8 110.1,76.8 110.1,74.8 102.3,74.8 \"/> <polygon fill=\"#FFFFFF\" points=\"363.9,76.8 366.7,76.8 366.7,88.9 363.9,88.9 363.9,90.9 371.7,90.9 371.7,88.9 369,88.9 369,76.8 371.7,76.8 371.7,74.8 363.9,74.8 \"/> <path fill=\"#FFFFFF\" d=\"M118.7,79.4c-2.2,0-3.3,1-3.8,2h-0.2v-1.8h-2.1v11.3h2.2v-5.8c0-2.6,1.4-4,3.4-4c1.8,0,2.9,0.9,2.9,3v6.7h2.1 V84C123.1,81.2,121.2,79.4,118.7,79.4z\"/> <path fill=\"#FFFFFF\" d=\"M134.9,81.4h-0.2c-0.9-1.4-2.4-2.2-4-2.1c-2.9,0-5.2,2.3-5.2,6s2.4,6,5.2,6c1.7,0.1,3.2-0.7,4.1-2.1h0.2V91 h2.1V74.9h-2.2L134.9,81.4L134.9,81.4z M131.2,89.4c-2.1,0-3.7-1.5-3.7-4.1s1.5-4.1,3.7-4.1s3.7,1.5,3.7,4.1 C134.9,87.8,133.3,89.4,131.2,89.4z\"/> <path fill=\"#FFFFFF\" d=\"M148.5,85.4c0,2.6-1.4,4-3.4,4c-1.8,0-2.9-0.9-2.9-3v-6.7h-2.1v6.8c0,2.9,1.9,4.7,4.4,4.7c2.2,0,3.3-1,3.8-2 h0.2V91h2.1V79.6h-2.2L148.5,85.4L148.5,85.4z\"/> <path fill=\"#FFFFFF\" d=\"M157.9,81c1.6-0.1,3.1,0.9,3.6,2.5l2-0.7c-0.9-2.2-3.1-3.6-5.5-3.5c-2.6,0-4.5,1.3-4.5,3.3s1.8,3,4.2,3.4 l1,0.2c1.7,0.3,2.6,0.6,2.6,1.6c0,0.9-0.9,1.7-2.6,1.7c-1.7,0.2-3.3-1-3.8-2.7l-2,0.7c0.8,2.4,2.9,3.7,5.8,3.7 c2.8,0,4.7-1.3,4.7-3.5s-2-2.9-4.4-3.3l-1-0.2c-1.6-0.3-2.4-0.6-2.4-1.7C155.5,81.6,156.5,81,157.9,81z\"/> <path fill=\"#FFFFFF\" d=\"M169.7,75.8h-2.2v3.9h-3.3v1.8h3.3v7.4c0,0.1,0,0.2,0,0.3c0.1,1.1,1,1.9,2.1,1.8h3.1v-1.8h-2.4 c-0.4,0-0.6-0.2-0.6-0.7v-7.1h3.5v-1.8h-3.5L169.7,75.8L169.7,75.8z\"/> <path fill=\"#FFFFFF\" d=\"M177.9,81.1h-0.2v-1.5h-2.1v11.3h2.2v-6.8c0-0.2,0-0.4,0-0.5c0.1-1.3,1.3-2.3,2.6-2.1h1.8v-1.9h-1.4 C179.2,79.6,178.3,80,177.9,81.1z\"/> <rect x=\"184\" y=\"79.6\" fill=\"#FFFFFF\" width=\"2.2\" height=\"11.3\"/> <path fill=\"#FFFFFF\" d=\"M185.1,74.5C185,74.5,185,74.5,185.1,74.5c-1,0-1.7,0.8-1.7,1.7c0,0.9,0.7,1.6,1.6,1.6c0.9,0,1.7-0.7,1.7-1.6 S186,74.5,185.1,74.5z\"/> <path fill=\"#FFFFFF\" d=\"M194,79.3c-2.4-0.1-4.5,1.3-5.3,3.6l2.1,0.7c0.3-1.5,1.6-2.6,3.2-2.5c0.1,0,0.3,0,0.4,0 c1.3,0.1,2.4,1.2,2.3,2.6V84l-4,0.6c-2.3,0.3-4.1,1.3-4.1,3.4s1.7,3.3,4.1,3.3c1.6,0.1,3.1-0.6,3.9-2h0.2v1.6h2.1v-7.2 C198.8,81,196.9,79.3,194,79.3z M196.6,86c0,0.2,0,0.3,0,0.5c-0.2,1.8-1.8,3.2-3.6,3c-1.5,0-2.3-0.7-2.3-1.7s0.9-1.5,2.2-1.7 l3.8-0.5L196.6,86L196.6,86z\"/> <rect x=\"201.7\" y=\"74.8\" fill=\"#FFFFFF\" width=\"2.2\" height=\"16.1\"/> <path fill=\"#FFFFFF\" d=\"M217.1,74.8l-4.6,16.1h2.4L216,87h6.5l1.1,3.9h2.4l-4.6-16.1H217.1z M216.5,84.9l2.6-9.3h0.3l2.6,9.3H216.5z\" /> <path fill=\"#FFFFFF\" d=\"M352.7,74.8L348,90.9h2.4l1.1-3.9h6.5l1.1,3.9h2.4l-4.6-16.1H352.7z M352.1,84.9l2.6-9.3h0.3l2.6,9.3H352.1z\" /> <path fill=\"#FFFFFF\" d=\"M236,85.4c0,2.6-1.4,4-3.4,4c-1.8,0-2.9-0.9-2.9-3v-6.7h-2.1v6.8c0,2.9,1.9,4.7,4.4,4.7c2.2,0,3.3-1,3.8-2h0.2 V91h2.1V79.6H236V85.4z\"/> <path fill=\"#FFFFFF\" d=\"M245.3,75.8h-2.2v3.9h-3.3v1.8h3.3v7.4c0,0.1,0,0.2,0,0.3c0.1,1.1,1,1.9,2.1,1.8h3.1v-1.8H246 c-0.4,0-0.6-0.2-0.6-0.7v-7.1h3.5v-1.8h-3.5L245.3,75.8L245.3,75.8z\"/> <path fill=\"#FFFFFF\" d=\"M256,79.3c-3.4,0-5.8,2.4-5.8,6v0.1c0.1,3.3,2.8,5.9,6.1,5.8s5.9-2.8,5.8-6.1S259.3,79.2,256,79.3z M256,89.3 c-2.2,0-3.7-1.5-3.7-4c0-2.4,1.5-4.1,3.7-4.1c2.2,0,3.7,1.6,3.7,4.1C259.6,87.7,258.1,89.3,256,89.3z\"/> <path fill=\"#FFFFFF\" d=\"M276.6,79.4c-1.4-0.1-2.8,0.7-3.4,2H273c-0.3-0.5-0.7-1-1.2-1.3c-1.7-1.2-4-0.7-5.2,1h-0.2v-1.4h-2.1V91h2.2 v-6.8c0-1.9,1-2.9,2.6-2.9c0.1,0,0.3,0,0.4,0c1.1,0.1,2,1.1,1.9,2.3V91h2.2v-6.8c0-1.9,1-2.9,2.6-2.9c0.1,0,0.3,0,0.4,0 c1.2,0.1,2,1.1,1.9,2.3V91h2.1v-7.6c0-0.2,0-0.3,0-0.5C280.3,80.9,278.6,79.3,276.6,79.4z\"/> <path fill=\"#FFFFFF\" d=\"M288.1,79.3c-2.4-0.1-4.5,1.3-5.3,3.6l2.1,0.7c0.3-1.5,1.6-2.6,3.2-2.5c0.1,0,0.3,0,0.4,0 c1.3,0.1,2.4,1.2,2.3,2.6V84l-4,0.6c-2.3,0.3-4.1,1.3-4.1,3.4s1.7,3.3,4.1,3.3c1.6,0.1,3.1-0.6,3.9-2h0.2v1.6h2.1v-7.2 C292.9,81,291,79.3,288.1,79.3z M290.7,86c0,0.2,0,0.3,0,0.5c-0.2,1.8-1.8,3.2-3.6,3c-1.5,0-2.3-0.7-2.3-1.7s0.9-1.5,2.2-1.7 l3.8-0.5V86H290.7z\"/> <path fill=\"#FFFFFF\" d=\"M299.7,75.8h-2.2v3.9h-3.3v1.8h3.3v7.4c0,0.1,0,0.2,0,0.3c0.1,1.1,1,1.9,2.1,1.8h3.1v-1.8h-2.4 c-0.4,0-0.6-0.2-0.6-0.7v-7.1h3.5v-1.8h-3.5V75.8z\"/> <path fill=\"#FFFFFF\" d=\"M306.5,74.5L306.5,74.5c-1,0-1.7,0.8-1.7,1.7c0,0.9,0.7,1.6,1.6,1.6s1.7-0.7,1.7-1.6S307.4,74.5,306.5,74.5z\" /> <rect x=\"305.5\" y=\"79.6\" fill=\"#FFFFFF\" width=\"2.2\" height=\"11.3\"/> <path fill=\"#FFFFFF\" d=\"M315.8,79.3c-3.4,0-5.8,2.4-5.8,6v0.1c0.1,3.3,2.8,5.9,6.1,5.8c3.3-0.1,5.9-2.8,5.8-6.1S319.1,79.2,315.8,79.3 z M315.8,89.3c-2.2,0-3.7-1.5-3.7-4c0-2.4,1.5-4.1,3.7-4.1s3.7,1.6,3.7,4.1C319.5,87.7,318,89.3,315.8,89.3z\"/> <path fill=\"#FFFFFF\" d=\"M330.2,79.4c-2.2,0-3.3,1-3.8,2h-0.2v-1.8H324v11.3h2.2v-5.8c0-2.6,1.4-4,3.4-4c1.8,0,2.9,0.9,2.9,3v6.7h2.1 V84C334.6,81.2,332.7,79.4,330.2,79.4z\"/> <path fill=\"#FFFFFF\" d=\"M390.8,87.1l3.3-5.6h-2.4l-2.3,4.1H389l-2.9-2.8c-1.6-1.6-2.8-2.7-2.8-4v-0.1c0-0.1,0-0.2,0-0.3 c0.1-1.2,1.2-2,2.3-1.9c0.1,0,0.3,0,0.4,0c1.3,0.1,2.2,1.2,2.1,2.5v0.5h2.3v-0.6c0-2.6-1.9-4.4-4.7-4.4c-2.8,0-4.7,1.8-4.7,4.2v0.1 c0,1.1,0.4,2.2,1.2,3v0.3c-1.5,1-2.4,2.6-2.5,4.4c0,2.6,1.9,4.8,5.1,4.8c1.7,0,3.4-0.7,4.4-2.1h0.3l1.7,1.7h2.9l-3.5-3.5v-0.3 H390.8z M387.8,87.8c-0.7,0.9-1.7,1.4-2.8,1.4l0,0h-0.1c-1.6,0-2.9-1.2-2.9-2.8v-0.1c0-1.1,0.6-2.1,1.6-2.7h0.3l3.9,3.8V87.8z\"/> <polygon fill=\"#FFFFFF\" points=\"402.3,76.8 405.1,76.8 405.1,88.9 402.3,88.9 402.3,90.9 410.1,90.9 410.1,88.9 407.4,88.9 407.4,76.8 410.1,76.8 410.1,74.8 402.3,74.8 \"/> <path fill=\"#FFFFFF\" d=\"M417.6,79.3c-3.4,0-5.8,2.4-5.8,6v0.1c0.1,3.3,2.8,5.9,6.1,5.8s5.9-2.8,5.8-6.1 C423.6,81.8,420.9,79.2,417.6,79.3z M417.6,89.3c-2.2,0-3.7-1.5-3.7-4c0-2.4,1.5-4.1,3.7-4.1s3.7,1.6,3.7,4.1 C421.3,87.7,419.8,89.3,417.6,89.3z\"/> <polygon fill=\"#FFFFFF\" points=\"422.3,74.8 422.3,76.9 427.5,76.9 427.5,90.9 429.8,90.9 429.8,76.9 435,76.9 435,74.8 \"/> <path fill=\"#FFFFFF\" d=\"M153,63.4L137,3.6h-18.3l-16.1,59.8h10.3l3.6-13.8h22.8l3.6,13.9L153,63.4L153,63.4z M118.7,40.5l8.7-33.7h0.9 l8.7,33.7H118.7z\"/> <path fill=\"#FFFFFF\" d=\"M193.8,35.4v-0.9c5.3-2.1,9.4-6.7,9.4-14.1c0-10.2-7.5-16.9-18.6-16.9h-25.5v59.8h9.9V40.1h17.4 c3.5,0,5,1.9,5,4.9v18.4h9.8v-20C201.3,38.5,198.3,35.7,193.8,35.4z M183.5,31.2H169V12.5h14.4c6.3,0,9.8,3.7,9.8,9.3 C193.3,27.5,189.8,31.2,183.5,31.2z\"/> <path fill=\"#FFFFFF\" d=\"M233.9,64.6c14.7,0,23.3-8.5,23.3-21.5V41h-9.8v2.2c0,7-4.4,12.5-13.4,12.5c-8.9,0-14.4-5.8-14.4-15.3v-14 c0-9.5,5.4-15.3,14.4-15.3c8.8,0,13.4,5.6,13.4,12.6v1.6h9.8v-1.5c0-13.1-8.4-21.5-23.3-21.5c-14.9,0-24.3,8.7-24.3,24.3v13.7 C209.6,55.9,219.1,64.6,233.9,64.6z\"/> <path fill=\"#FFFFFF\" d=\"M287.9,28.8l-2.8-0.7c-7.5-1.7-11.1-3.8-11.1-9c0-5,3.8-8,11-8c7.4,0,12.1,3,12.1,10.4v1.9h9.7v-1.9 c0-12.7-9.3-19.1-21.9-19.1s-20.8,6.4-20.8,17.1c0,10.6,7,14.8,18.9,17.4l2.8,0.6c7.8,1.8,12.2,3.8,12.2,9.2s-4.4,9.1-12.6,9.1 c-8.3,0-13.5-3.9-13.5-12.1V43h-9.7v0.8c0,13.4,9.7,20.9,23.3,20.9c13.6,0,22.3-7.4,22.3-18.1C307.9,35.7,299.8,31.3,287.9,28.8z\" /> <path fill=\"#FFFFFF\" d=\"M338,2.4c-14.8,0-24.3,8.6-24.3,24v14.2c0,15.5,9.5,24,24.3,24s24.2-8.5,24.2-24V26.4 C362.2,10.9,352.8,2.4,338,2.4z M352.3,40.9c0,9.1-5.3,14.9-14.3,14.9c-9.1,0-14.4-5.8-14.4-14.9V26c0-9.1,5.3-14.9,14.4-14.9 c9,0,14.3,5.8,14.3,14.9V40.9z\"/> <polygon fill=\"#FFFFFF\" points=\"425.3,6.8 425.3,63.4 434.9,63.4 434.9,3.6 416,3.6 403.3,60.2 402.4,60.2 389.7,3.6 370.7,3.6 370.7,63.4 380.3,63.4 380.3,6.8 381.3,6.8 394,63.4 411.7,63.4 424.3,6.8 \"/> <polygon fill=\"#FFFFFF\" points=\"3.5,32.6 54.8,32.6 54.8,33.8 3.5,57.1 3.5,90.8 37.2,90.8 60.6,39.6 61.7,39.6 61.7,90.8 90.8,90.8 90.8,3.6 3.5,3.6 \"/> <path fill=\"#FFFFFF\" d=\"M338.9,87.6c-1,0-1.8,0.7-1.8,1.8c0,1.1,0.8,1.7,1.8,1.7c0.2,0,0.3,0,0.4,0v0.7c0,0.5-0.2,0.7-0.6,0.7h-1.5 v1.3h1.6c1.1,0,1.9-0.8,1.9-1.9v-2.5C340.7,88.3,339.9,87.6,338.9,87.6z\"/> </g> </svg>";   // official ARCSOM logo with baseline (white), from the brand package
+  const BRAND = `<h1 class="brand">${ARC_ICON}<span><span class="vh">ARCSOM </span>Commissioning</span></h1>`;
   function topBar(left, title, sub, right) {
     const [s, t] = pillState();
     const mid = title == null ? BRAND : `<div class="ttl"><h1>${esc(title)}</h1>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
@@ -1146,7 +1166,7 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
   }
   function topProgInner() {
     const c = counts(items), t = c.total || 1, seg = (n, col) => `<span style="width:${(n / t * 100).toFixed(2)}%;background:${col}"></span>`;
-    return `<div>${seg(c.OK, 'var(--pass)')}${seg(c.NOK, 'var(--fail)')}${seg(c.NA, 'var(--na)')}</div>`;
+    return `<div>${seg(c.OK, 'var(--tp-pass)')}${seg(c.NOK, 'var(--tp-fail)')}${seg(c.NA, 'var(--tp-na)')}</div>`;
   }
   function topProgress() { const el = document.getElementById('topprog'); if (el) el.innerHTML = topProgInner(); }
   const btn = (act, icon, label, extra) => `<button class="iconbtn" type="button" data-act="${act}" aria-label="${esc(label)}"${extra || ''}>${icon}</button>`;
@@ -1166,7 +1186,9 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
         <button class="btn primary-sm" type="button" data-act="savecfg">Save and sign in</button></div></section></main>`;
   }
   function viewLogin() {
-    return topBar('', null) + `<main class="wrap page">
+    return `<section class="hero-brand"><div class="wrap" style="display:grid;gap:16px;padding:0">${ARC_LOGO}<h2>Commissioning</h2>
+        <p>Execute commissioning test scripts and record every result directly in the Excel in SharePoint.</p></div></section>
+      <main class="wrap page">
       <section class="panel"><div class="panel-h"><span>Sign in</span></div><div class="panel-b">
         <p class="sub">Sign in with your ARCSOM Microsoft account. Test scripts are read and written directly in SharePoint; only files you already have access to are available.</p>
         <button class="btn primary-sm" type="button" data-act="login">Sign in with Microsoft</button>
