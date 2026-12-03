@@ -237,6 +237,24 @@ details.fold p { margin: 0; padding: 0 16px 12px; }
 .crumb { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); }
 .crumb span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crumb .pos { font-family: var(--mono); white-space: nowrap; }
+/* device / section band above the test card: full name (wraps, never cut off), position and progress; tap = its test list */
+.devband { display: grid; gap: 2px; width: 100%; min-width: 0; text-align: left; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--link); border-radius: var(--r); padding: 8px 12px 10px; }
+.devband:active { background: var(--surface-2); }
+.dv-top { display: flex; align-items: baseline; gap: 8px; font-size: 13px; color: var(--muted); }
+.dv-code { font-family: var(--font-title); font-weight: 700; color: var(--fg); }
+.dv-lbl { flex: 1; min-width: 0; }
+.dv-pos { font-family: var(--font-title); white-space: nowrap; }
+.dv-name { font-family: var(--font-title); font-size: 16px; font-weight: 600; line-height: 1.3; color: var(--fg); overflow-wrap: anywhere; }
+.devband .bar6 { height: 3px; margin-top: 6px; }
+/* first test after moving into another device: Digital Blue, white text (5.6:1) */
+.devband.fresh { background: #3250ff; border-color: #3250ff; }
+.devband.fresh .dv-top { color: #e3e7ff; }
+.devband.fresh .dv-code, .devband.fresh .dv-name { color: #ffffff; }
+.devband.fresh .dv-lbl { color: #ffffff; font-weight: 700; }
+.devband.fresh .bar6 { background: rgba(255, 255, 255, .28); }
+/* where you came from, when going back to a list or to home */
+.item.cur, .secrow.cur { background: var(--surface-2); box-shadow: inset 4px 0 0 var(--link); }
+.nextup.nextdev > span:first-child { color: var(--link); font-weight: 700; }
 .card { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--line-2); border-radius: var(--r); padding: 16px; display: grid; gap: 12px; touch-action: pan-y; }
 .card[data-s="OK"] { border-left-color: var(--pass); }
 .card[data-s="NOK"] { border-left-color: var(--fail); }
@@ -1088,15 +1106,42 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
     const it = items[S.cur];
     if (it && it !== target && noComment(it)) toast(`${it.no} is FAIL without a comment`, 'Add comment', () => openTest(it.idx, -1), 6000);
   }
+  // Sections are the devices of a register check (MTZ, NSX, UPS, STS ...). Moving test by test into another
+  // section marks the test card "New device", so the switch is never silent.
+  const secKey = it => it.si + ':' + it.ci;
+  const secWord = it => /register|modbus|device|communic/i.test(D.sheets[it.si].name) ? 'device' : 'section';
+  const nextLabel = (it, nx) => nx.si !== it.si ? 'Next sheet' : `Next ${secWord(it)}`;
+  const secParts = title => { const m = /^([a-z]{0,3}\d+[a-z]?)\.?\s+(.+)$/i.exec(String(title).trim()); return m ? { code: m[1], name: m[2] } : { code: '', name: String(title) }; };
   function openTest(i, dir) {
     commitRemark();
     warnNoComment(items[i]);
+    const prev = S.view === 'test' && items[S.cur];
+    S.newSec = !!prev && secKey(prev) !== secKey(items[i]);
     S.view = 'test'; S.cur = i; if (F) { UI.pos[F.key] = items[i].k; saveUI(); }
     render(dir); window.scrollTo(0, 0);
     if (UI.speak) speak(items[i]);
     wake();
   }
-  function go(view, extra) { commitRemark(); warnNoComment(null); Object.assign(S, { view }, extra || {}); render(); window.scrollTo(0, 0); }
+  // extra.mark (test index) / extra.markSec ([si, ci]): highlight that row in the list or on home and scroll to it,
+  // so going back lands where you were instead of at the top of the page.
+  function go(view, extra) {
+    commitRemark(); warnNoComment(null);
+    Object.assign(S, { view, mark: null, markSec: null }, extra || {});
+    render();
+    const sel = S.view === 'home' && S.markSec ? `[data-act="section"][data-si="${S.markSec[0]}"][data-ci="${S.markSec[1]}"]`
+      : S.mark != null ? `[data-act="jump"][data-i="${S.mark}"]` : '';
+    const el = sel && app.querySelector(sel);
+    if (el) el.scrollIntoView({ block: 'center' }); else window.scrollTo(0, 0);
+  }
+  // Back from a test: to the list it was opened from (punch list, search), otherwise to the test list of the
+  // current device, with the current test highlighted.
+  function backFromTest() {
+    const it = items[S.cur];
+    if (!it) return go(D ? 'home' : 'pick');
+    if (S.from === 'punch') return go('punch', { mark: it.idx });
+    if (S.from === 'all') return go('list', { list: null, mark: it.idx });
+    go('list', { list: { si: it.si, ci: it.ci }, filter: 'all', q: '', mark: it.idx });
+  }
   function speak(it) {
     try {
       if (!('speechSynthesis' in window)) return;
@@ -1150,6 +1195,12 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
     }
     if (UI.auto) {
       const nx = nextOpen(it.idx);
+      if (nx && secKey(nx) !== secKey(it)) {   // end of this device: stay here, moving on is a deliberate tap
+        render();
+        const left = items.filter(x => secKey(x) === secKey(it) && x.app && !done(x)).length;
+        toast(`${it.no} recorded as ${LABEL[s]}. ${left ? `${pl(left, 'test')} still open in this ${secWord(it)}` : `This ${secWord(it)} is complete`}.`, nextLabel(it, nx), () => openTest(nx.idx, 1), 8000);
+        return;
+      }
       toast(`${it.no} recorded as ${LABEL[s]}`, 'Undo', undo);
       if (nx) setTimeout(() => openTest(nx.idx, 1), 180);
       else { render(); toast('All applicable tests are completed', null, null, 4000); }
@@ -1268,7 +1319,8 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
           return `<section class="panel"><div class="sheet-h"><div class="t"><h3>${esc(sh.name)}</h3><span class="n">${cc.total - cc.open} / ${cc.total}</span></div>${stack(cc, 4)}</div>
             ${sh.sections.map((sec, ci) => {
               const ss = counts(its.filter(it => it.ci === ci));
-              return `<button class="secrow" type="button" data-act="section" data-si="${si}" data-ci="${ci}"><span class="st">${esc(sec.title)}</span><span class="cnt">${ss.NOK ? `<b>${ss.NOK} fail</b> · ` : ''}${ss.total - ss.open}/${ss.total}</span><span class="mini">${stack(ss)}</span></button>`;
+              const cur = S.markSec && S.markSec[0] === si && S.markSec[1] === ci;
+              return `<button class="secrow${cur ? ' cur' : ''}" type="button" data-act="section" data-si="${si}" data-ci="${ci}"${cur ? ' aria-current="true"' : ''}><span class="st">${esc(sec.title)}</span><span class="cnt">${ss.NOK ? `<b>${ss.NOK} fail</b> · ` : ''}${ss.total - ss.open}/${ss.total}</span><span class="mini">${stack(ss)}</span></button>`;
             }).join('')}</section>`;
         }).join('')}
         <p class="foot">Source: <span class="mono">${esc(D.source)}</span>${readAt ? ' · read ' + esc(fmtT(new Date(readAt).toISOString())) : ''}</p></main>`;
@@ -1333,14 +1385,21 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
 
   function viewTest() {
     const it = items[S.cur], sh = D.sheets[it.si], sec = sh.sections[it.ci], e = eff(it);
-    const inSheet = items.filter(x => x.si === it.si), pos = inSheet.indexOf(it) + 1;
-    const nx = nextOpen(it.idx);
+    const inSec = items.filter(x => secKey(x) === secKey(it)), spos = inSec.indexOf(it) + 1;
+    const nx = nextOpen(it.idx), nxOther = nx && secKey(nx) !== secKey(it);
     const notes = sec.notes || [];
     const quick = ['No voltage on system', 'Retest required', 'Tooling not available', 'Accepted by client', 'See photo'];
     const vs = e.src === 'script' ? '' : e.s;
-    return topBar(back(), sh.name, sec.title, btn('section', I.list, 'Tests in this section', ` data-si="${it.si}" data-ci="${it.ci}"`)) +
+    const word = secWord(it), Word = word[0].toUpperCase() + word.slice(1), sp = secParts(sec.title);
+    // which device / section this test belongs to: full name (never cut off), position, progress; tap = its test list
+    const band = sh.sections.length > 1
+      ? `<button class="devband${S.newSec ? ' fresh' : ''}" type="button" data-act="section" data-si="${it.si}" data-ci="${it.ci}" aria-label="${esc(Word)} ${it.ci + 1} of ${sh.sections.length}: ${esc(sec.title)}. Test ${spos} of ${inSec.length}. Show all tests of this ${word}">
+          <span class="dv-top">${sp.code ? `<span class="dv-code">${esc(sp.code)}</span>` : ''}<span class="dv-lbl">${S.newSec ? `New ${word}` : `${Word} ${it.ci + 1} of ${sh.sections.length}`}</span><span class="dv-pos">${spos}/${inSec.length} · row ${it.row}</span></span>
+          <span class="dv-name">${esc(sp.name)}</span>${stack(counts(inSec), 3)}</button>`
+      : `<div class="crumb"><span>${esc(sec.title)}</span><span class="pos">${spos}/${inSec.length} · row ${it.row}</span></div>`;
+    return topBar(btn('testback', I.back, 'Back to the list'), sh.name, sec.title, btn('section', I.list, `All tests of this ${word}`, ` data-si="${it.si}" data-ci="${it.ci}"`)) +
       `<main class="wrap testview">
-        <div class="crumb"><span>${esc(sec.title)}</span><span class="pos">${pos}/${inSheet.length} · row ${it.row}</span></div>
+        ${band}
         <article class="card" id="card" data-s="${vs || ''}">
           <div class="tno"><h2>${esc(it.no)}</h2>${tagHTML(vs)}</div>
           <p class="tdesc">${esc(it.d)}</p>
@@ -1359,7 +1418,7 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
         </article>
       </main>
       <div class="dock"><div class="wrap">
-        ${nx ? `<button class="nextup" type="button" data-act="jump" data-i="${nx.idx}"><span style="flex:none">Next open</span><b>${esc(nx.no)}</b><span>${esc(nx.d)}</span></button>` : '<div class="nextup"><span>No open tests remaining</span></div>'}
+        ${nx ? `<button class="nextup${nxOther ? ' nextdev' : ''}" type="button" data-act="jump" data-i="${nx.idx}"><span style="flex:none">${nxOther ? nextLabel(it, nx) : 'Next open'}</span><b>${esc(nx.no)}</b><span>${esc(nxOther ? (nx.si !== it.si ? D.sheets[nx.si].name : secParts(D.sheets[nx.si].sections[nx.ci].title).name) : nx.d)}</span></button>` : '<div class="nextup"><span>No open tests remaining</span></div>'}
         <div class="verdicts">
           <button class="vbtn pass" type="button" data-act="v" data-s="OK" aria-pressed="${vs === 'OK'}"><b>PASS</b><small>${esc(V.OK)}</small></button>
           <button class="vbtn fail" type="button" data-act="v" data-s="NOK" aria-pressed="${vs === 'NOK'}"><b>FAIL</b><small>${esc(V.NOK)}</small></button>
@@ -1394,7 +1453,8 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
       if (g2 !== last) { last = g2; out += `<div class="grouphdr">${esc(D.sheets[it.si].sections[it.ci].title)}</div>`; }
       const e = eff(it);
       const flag = e.conflict ? '<small class="w">Conflict with the Excel</small>' : e.pending ? '<small class="w">Not yet in Excel</small>' : noComment(it) ? '<small class="w">No comment yet</small>' : '';
-      out += `<button class="item${e.src === 'script' ? ' na-script' : ''}" type="button" data-act="jump" data-i="${it.idx}" data-depth="${it.depth}"><span class="no">${esc(it.no)}</span><span class="tx">${esc(it.d)}${e.c ? `<small>${esc(e.c)}</small>` : ''}${flag}</span>${tagHTML(e.src === 'script' ? 'NA' : e.s)}</button>`;
+      const cur = it.idx === S.mark;
+      out += `<button class="item${e.src === 'script' ? ' na-script' : ''}${cur ? ' cur' : ''}" type="button" data-act="jump" data-i="${it.idx}" data-depth="${it.depth}"${cur ? ' aria-current="true"' : ''}><span class="no">${esc(it.no)}</span><span class="tx">${esc(it.d)}${e.c ? `<small>${esc(e.c)}</small>` : ''}${flag}</span>${tagHTML(e.src === 'script' ? 'NA' : e.s)}</button>`;
     });
     return out;
   }
@@ -1403,7 +1463,7 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
     let base = items, title = 'All tests', sub = D.title;
     if (L.si != null) { base = items.filter(it => it.si === L.si && it.ci === L.ci); title = D.sheets[L.si].name; sub = D.sheets[L.si].sections[L.ci].title; }
     const f = [['all', 'All'], ['open', 'Open'], ['NOK', 'Fail'], ['remark', 'With comment'], ['photo', 'With photo'], ['pend', 'Not in Excel']];
-    return topBar(back(), title, sub) +
+    return topBar(back('listback'), title, sub) +
       `<main class="wrap"><div class="listhead">
         ${(() => { const cm = L.si != null ? Object.entries(commonInfo(L.si)).filter(([, v]) => !/^(nvt|n\.v\.t\.?|n\/a|na|-|–|—)$/i.test(String(v).trim())) : []; return cm.length ? `<dl class="specs common">${cm.map(([k, v]) => `<div class="spec"><dt>${esc(k)} (all tests)</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''; })()}
         <div class="search"><label class="vh" for="q">Search tests</label><input id="q" type="search" placeholder="Search test number, tag, register, text" value="${esc(S.q)}" autocomplete="off"></div>
@@ -1585,9 +1645,13 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
       case 'export': go('export'); break;
       case 'conflicts': go('conflicts'); break;
       case 'all': go('list', { list: null, filter: 'all', q: '' }); break;
-      case 'section': go('list', { list: { si: +b.dataset.si, ci: +b.dataset.ci }, filter: 'all', q: '' }); break;
-      case 'resume': { const nx = nextOpen(Math.max(-1, S.cur - 1)); if (nx) openTest(nx.idx, 1); break; }
-      case 'jump': openTest(+b.dataset.i, 1); break;
+      case 'section': go('list', { list: { si: +b.dataset.si, ci: +b.dataset.ci }, filter: 'all', q: '', mark: S.view === 'test' ? S.cur : null }); break;
+      case 'resume': { const nx = nextOpen(Math.max(-1, S.cur - 1)); S.from = null; if (nx) openTest(nx.idx, 1); break; }
+      case 'jump':   // remember where a test was opened from, so Back returns there
+        if (S.view !== 'test') S.from = S.view === 'punch' ? 'punch' : (S.view === 'list' && !S.list) ? 'all' : null;
+        openTest(+b.dataset.i, 1); break;
+      case 'testback': backFromTest(); break;
+      case 'listback': if (S.view === 'list' && S.list) go('home', { markSec: [S.list.si, S.list.ci] }); else go(D ? 'home' : 'pick'); break;
       case 'prev': step(-1); break;
       case 'next': step(1); break;
       case 'v': verdict(b.dataset.s); break;
