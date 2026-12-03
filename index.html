@@ -268,6 +268,10 @@ details.method p { margin: 0; padding: 0 12px 12px; }
 /* comment block: photo button beside the label, standard comments on one swipeable line */
 .field-h { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .field.remark textarea { min-height: 72px; }
+/* FAIL without a comment: red field border and one line under it (disappears while typing) */
+.field.remark textarea[aria-invalid="true"] { border-color: var(--fail); box-shadow: inset 0 0 0 1px var(--fail); }
+.needc { margin: 6px 0 0; font-size: 13px; line-height: 1.35; font-weight: 600; color: var(--fail); }
+.note.warn-note { border-left: 4px solid var(--warn); background: var(--warn-bg); color: var(--fg); margin-bottom: 8px; }
 .quick { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 4px -16px 0; padding: 0 16px; -webkit-overflow-scrolling: touch; }
 .quick::-webkit-scrollbar { display: none; }
 .quick button { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--surface-2); font-size: 14px; white-space: nowrap; }
@@ -348,9 +352,9 @@ details.method p { margin: 0; padding: 0 12px 12px; }
 
 /* ---------- misc ---------- */
 textarea.out { width: 100%; min-height: 200px; font-family: var(--mono); font-size: 13px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--surface); padding: 12px; }
-#toast { position: fixed; left: 50%; transform: translateX(-50%); z-index: 40; bottom: calc(220px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 16px; align-items: center; max-width: calc(100vw - 32px); padding: 4px 4px 4px 16px; min-height: 48px; border: 0; border-radius: var(--r); background: #000000; color: #fff; font-size: 15px; }
+#toast { position: fixed; left: 16px; right: 16px; margin-inline: auto; width: fit-content; z-index: 40; bottom: calc(220px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 16px; align-items: center; max-width: 560px; padding: 4px 4px 4px 16px; min-height: 48px; border: 0; border-radius: var(--r); background: #000000; color: #fff; font-size: 15px; }
 #toast span { padding-block: 8px; }
-#toast button { min-height: 44px; padding: 0 12px; border: 0; background: none; color: #4df9a5; font-weight: 700; }
+#toast button { min-height: 44px; padding: 0 12px; border: 0; background: none; color: #4df9a5; font-weight: 700; white-space: nowrap; flex: none; }
 body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
 @keyframes slidein { from { transform: translateX(var(--dx, 16px)); opacity: .6; } to { transform: none; opacity: 1; } }
 .card.enter { animation: slidein .15s ease-out; }
@@ -903,8 +907,11 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
       while (PHQ.length) {
         const p = PHQ[0], b = await idb.get(p.l).catch(() => null);
         if (b) {
-          const j = await g('PUT', `/drives/${enc(F.driveId)}/items/${enc(fid)}:/${enc(p.name)}:/content?@microsoft.graph.conflictBehavior=rename`, b, { 'Content-Type': 'image/jpeg' });
-          (PHR[p.k] = PHR[p.k] || []).push({ id: j.id, name: j.name, l: p.l });
+          // The name is fixed when the photo is taken (row, test, second), so a retry after a lost response
+          // overwrites the same file instead of creating "<name> 1.jpg" next to it.
+          const j = await g('PUT', `/drives/${enc(F.driveId)}/items/${enc(fid)}:/${enc(p.name)}:/content?@microsoft.graph.conflictBehavior=replace`, b, { 'Content-Type': 'image/jpeg' });
+          const list = (PHR[p.k] = PHR[p.k] || []);
+          if (!list.some(x => x.id === j.id)) list.push({ id: j.id, name: j.name, l: p.l });
         }
         PHQ.shift(); savePH();
       }
@@ -1074,14 +1081,22 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
     if (i < 0 || i >= items.length) { toast(dir > 0 ? 'Last test in the script' : 'First test in the script'); return; }
     openTest(i, dir);
   }
+  // A FAIL ends up in the client report, so leaving one without a comment gets a reminder (it does not block).
+  const noComment = it => { const e = eff(it); return e.s === 'NOK' && !String(e.c || '').trim(); };
+  function warnNoComment(target) {
+    if (S.view !== 'test') return;
+    const it = items[S.cur];
+    if (it && it !== target && noComment(it)) toast(`${it.no} is FAIL without a comment`, 'Add comment', () => openTest(it.idx, -1), 6000);
+  }
   function openTest(i, dir) {
     commitRemark();
+    warnNoComment(items[i]);
     S.view = 'test'; S.cur = i; if (F) { UI.pos[F.key] = items[i].k; saveUI(); }
     render(dir); window.scrollTo(0, 0);
     if (UI.speak) speak(items[i]);
     wake();
   }
-  function go(view, extra) { commitRemark(); Object.assign(S, { view }, extra || {}); render(); window.scrollTo(0, 0); }
+  function go(view, extra) { commitRemark(); warnNoComment(null); Object.assign(S, { view }, extra || {}); render(); window.scrollTo(0, 0); }
   function speak(it) {
     try {
       if (!('speechSynthesis' in window)) return;
@@ -1226,7 +1241,7 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
     const nx = nextOpen(Math.max(-1, S.cur - 1));
     const meta = Object.entries(m).filter(([k]) => !/scope/i.test(k));
     const scope = Object.entries(m).find(([k]) => /scope/i.test(k));
-    const failN = c.NOK, remN = items.filter(it => eff(it).c).length;
+    const failN = c.NOK, remN = items.filter(it => eff(it).c).length, noC = items.filter(noComment).length;
     return topBar('', null) +
       `<main class="wrap page">
         ${excelCard()}
@@ -1239,7 +1254,7 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
           </div></section>
         <div class="field"><label for="tester">Executed by (initials)</label><input id="tester" autocomplete="off" autocapitalize="characters" value="${esc(UI.tester)}" placeholder="${esc(D.tester || 'Initials')}"></div>
         <div class="navgrid">
-          <button class="navbtn${failN ? ' alert' : ''}" type="button" data-act="punch"><b>Punch list</b><small>${pl(failN, 'fail')} · ${pl(remN, 'comment')}</small></button>
+          <button class="navbtn${failN ? ' alert' : ''}" type="button" data-act="punch"><b>Punch list</b><small>${pl(failN, 'fail')} · ${noC ? `${noC} without comment` : pl(remN, 'comment')}</small></button>
           <button class="navbtn" type="button" data-act="all"><b>Search</b><small>${c.total} tests</small></button>
           <button class="navbtn" type="button" data-act="export"><b>Export</b><small>CSV, summary</small></button>
           <button class="navbtn" type="button" data-act="settings"><b>Settings</b><small>Account, options</small></button>
@@ -1336,7 +1351,8 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
           <div class="field remark">
             <div class="field-h"><label for="remark">Comment / evidence</label>
               <label class="addphoto">${I.cam}<span>Photo</span><input id="photoin" type="file" accept="image/*" aria-label="Add photo"></label></div>
-            <textarea id="remark" rows="2" placeholder="${e.s === 'NOK' ? 'Describe the deviation and the required action' : 'Optional: measured value, firmware version, file name'}">${esc(e.c || '')}</textarea>
+            <textarea id="remark" rows="2" aria-describedby="needc"${noComment(it) ? ' aria-invalid="true"' : ''} placeholder="${e.s === 'NOK' ? 'Describe the deviation and the required action' : 'Optional: measured value, firmware version, file name'}">${esc(e.c || '')}</textarea>
+            <p class="needc" id="needc"${noComment(it) ? '' : ' hidden'}>A FAIL needs a comment for the report: what was found and the required action.</p>
             <div class="quick" aria-label="Standard comments">${quick.map(q => `<button type="button" data-act="quick" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>
             <div class="photos" id="photofigs"${photosOf(it).length ? '' : ' hidden'}>${photoFigs(it)}</div>
           </div>
@@ -1377,7 +1393,7 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
       const g2 = it.si + ':' + it.ci;
       if (g2 !== last) { last = g2; out += `<div class="grouphdr">${esc(D.sheets[it.si].sections[it.ci].title)}</div>`; }
       const e = eff(it);
-      const flag = e.conflict ? '<small class="w">Conflict with the Excel</small>' : e.pending ? '<small class="w">Not yet in Excel</small>' : '';
+      const flag = e.conflict ? '<small class="w">Conflict with the Excel</small>' : e.pending ? '<small class="w">Not yet in Excel</small>' : noComment(it) ? '<small class="w">No comment yet</small>' : '';
       out += `<button class="item${e.src === 'script' ? ' na-script' : ''}" type="button" data-act="jump" data-i="${it.idx}" data-depth="${it.depth}"><span class="no">${esc(it.no)}</span><span class="tx">${esc(it.d)}${e.c ? `<small>${esc(e.c)}</small>` : ''}${flag}</span>${tagHTML(e.src === 'script' ? 'NA' : e.s)}</button>`;
     });
     return out;
@@ -1414,17 +1430,20 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
     const rem = items.filter(it => eff(it).s !== 'NOK' && eff(it).c);
     let t = `${D.title}\nPunch list, ${new Date().toLocaleString('en-GB')}\n`;
     t += `Pass ${c.OK} | Fail ${c.NOK} | N/A ${c.NA} | Open ${c.open} | Total ${c.total}\n`;
-    if (nok.length) t += `\nFAILED (${nok.length})\n` + nok.map(it => `- [${D.sheets[it.si].name}] ${it.no} ${it.d}${eff(it).c ? `\n    ${eff(it).c}` : ''}`).join('\n') + '\n';
+    if (nok.length) t += `\nFAILED (${nok.length})\n` + nok.map(it => `- [${D.sheets[it.si].name}] ${it.no} ${it.d}\n    ${eff(it).c || '(no comment yet)'}`).join('\n') + '\n';
     if (rem.length) t += `\nCOMMENTS ON OTHER TESTS\n` + rem.map(it => `- ${it.no} (${LABEL[eff(it).s] || 'OPEN'}): ${eff(it).c}`).join('\n') + '\n';
     return t;
   }
   function viewPunch() {
     const nok = items.filter(it => eff(it).s === 'NOK');
     const rem = items.filter(it => eff(it).s !== 'NOK' && eff(it).c);
+    const noC = nok.filter(noComment).length;
     return topBar(back(), 'Punch list', `${pl(nok.length, 'fail')} · ${pl(rem.length, 'comment')}`) +
       `<main class="wrap page">
         <button class="btn" type="button" data-act="copypunch">Copy punch list as text</button>
-        <h2 class="sec">Failed</h2><div class="items">${itemRows(nok)}</div>
+        <h2 class="sec">Failed</h2>
+        ${noC ? `<div class="note warn-note"><b>${noC} of ${pl(nok.length, 'fail')} without a comment.</b> The report needs what was found and the required action for each fail.</div>` : ''}
+        <div class="items">${itemRows(nok)}</div>
         <h2 class="sec">Comments on other tests</h2><div class="items">${itemRows(rem)}</div>
         <textarea class="out" id="copyout" hidden readonly></textarea>
       </main>`;
@@ -1489,12 +1508,18 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
     if (S.view === 'test') { const it = items[S.cur], box = document.getElementById('statebox'); if (it && box) box.innerHTML = stateBox(it, eff(it)); }
     if (S.view === 'list' && !typing()) { const L = S.list || {}; const base = L.si != null ? items.filter(it => it.si === L.si && it.ci === L.ci) : items; const el = document.getElementById('itemlist'); if (el) el.innerHTML = itemRows(filterItems(base)); }
   }
+  function needHint(it, text) {   // show / hide the "FAIL needs a comment" line while typing
+    const ta = document.getElementById('remark'), el = document.getElementById('needc'); if (!ta || !el) return;
+    const need = eff(it).s === 'NOK' && !String(text || '').trim();
+    el.hidden = !need;
+    if (need) ta.setAttribute('aria-invalid', 'true'); else ta.removeAttribute('aria-invalid');
+  }
   function bindTest(dir) {
     const it = items[S.cur];
     const card = document.getElementById('card');
     if (dir) { card.style.setProperty('--dx', (dir > 0 ? 20 : -20) + 'px'); card.classList.add('enter'); }
     const ta = document.getElementById('remark');
-    ta.addEventListener('input', () => { remarkDirty = { it, v: ta.value }; clearTimeout(remarkT); remarkT = setTimeout(commitRemark, 800); });
+    ta.addEventListener('input', () => { remarkDirty = { it, v: ta.value }; clearTimeout(remarkT); remarkT = setTimeout(commitRemark, 800); needHint(it, ta.value); });
     ta.addEventListener('blur', commitRemark);
     document.getElementById('photoin').addEventListener('change', ev => { const f = ev.target.files && ev.target.files[0]; if (f) addPhoto(it, f); });
     fillPhotos(it);
@@ -1573,7 +1598,7 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
       case 'quick': {
         const ta = document.getElementById('remark'), v = b.dataset.v;
         ta.value = ta.value ? ta.value.replace(/\s*$/, '') + '; ' + v : v;
-        remarkDirty = { it: items[S.cur], v: ta.value }; commitRemark(); break;
+        remarkDirty = { it: items[S.cur], v: ta.value }; commitRemark(); needHint(items[S.cur], ta.value); break;
       }
       case 'copy': copy(b.dataset.v, 'Copied: ' + b.dataset.v); break;
       case 'delphoto': delPhoto(items[S.cur], +b.dataset.n); break;
