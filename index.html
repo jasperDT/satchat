@@ -224,6 +224,21 @@ details.fold p { margin: 0; padding: 0 16px 12px; }
 .item[data-depth="2"] .no { padding-left: .75em; }
 .item[data-depth="3"] .no { padding-left: 1.5em; }
 .empty { padding: 24px 16px; text-align: center; color: var(--muted); font-size: 15px; }
+/* file picker: a file row with a folder button, folder rows */
+.frow { display: flex; align-items: stretch; border-top: 1px solid var(--line); }
+.items > .frow:first-child, .grouphdr + .frow { border-top: 0; }
+.frow > .item { flex: 1; min-width: 0; border-top: 0; }
+.fbtn { flex: none; width: 52px; display: grid; place-items: center; border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--link); }
+.fbtn:active { background: var(--surface-2); }
+.fbtn svg, .item.dir .no svg { width: 22px; height: 22px; }
+.item.dir { align-items: center; }
+.item.dir .no { display: flex; color: var(--link); min-width: 0; padding-top: 0; }
+.item.dir .chev svg { width: 18px; height: 18px; color: var(--muted); }
+.item.more { display: block; text-align: center; font-weight: 600; color: var(--link); }
+.item .tx small.ok { color: var(--pass); font-weight: 600; }
+.items.busy { opacity: .55; }
+.hint { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); }
+.hint svg { width: 15px; height: 15px; vertical-align: -3px; color: var(--link); }
 
 /* ---------- status labels ---------- */
 .tag { display: inline-block; min-width: 48px; padding: 2px 8px; border-radius: var(--r); font-family: var(--font-title); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-align: center; white-space: nowrap; }
@@ -1355,15 +1370,78 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
   /* ---------- choosing the Excel ---------- */
   function rememberFile(f) {
     const list = lsGet('files', []).filter(x => x.key !== f.key);
-    list.unshift({ key: f.key, driveId: f.driveId, itemId: f.itemId, name: f.name, webUrl: f.webUrl });
+    list.unshift({ key: f.key, driveId: f.driveId, itemId: f.itemId, name: f.name, webUrl: f.webUrl, parentId: f.parentId || '', at: Date.now() });
     lsSet('files', list.slice(0, 12));
   }
+  // folders of a file from its web address: ['sites', 'Site', 'Shared Documents', 'Folder', ..., 'file.xlsx']
+  const urlParts = url => /\/_layouts\//.test(url || '') ? [] : String(url || '').replace(/^https:\/\/[^/]+/, '').replace(/[?#].*$/, '').split('/').filter(Boolean).map(s => { try { return decodeURIComponent(s); } catch (e) { return s; } });
+  const isClientCopy = f => urlParts(f.webUrl).slice(0, -1).some(s => /^client updates$/i.test(s));   // End-of-day copies, never tested in
+  const nameKey = s => String(s || '').toLowerCase().replace(/[_\-.+()[\]]+/g, ' ');
+  // Test-script names are one long word ("Project_L2_Test_Script_Panel_v1.1"), which Microsoft Search does not
+  // always split. So the search runs twice (as typed, and every word as a prefix) and is ranked here on the name and folders.
   async function searchFiles(q) {
-    const j = await g('POST', '/search/query', { requests: [{ entityTypes: ['driveItem'], query: { queryString: `${q || 'Test_Script'} filetype:xlsx` }, from: 0, size: 25 }] });
-    const hc = (((j && j.value) || [])[0] || {}).hitsContainers || [];
-    const hits = (hc[0] && hc[0].hits) || [];
-    return hits.map(h => h.resource).filter(r => r && r.parentReference && r.parentReference.driveId && /\.xls[xm]$/i.test(r.name || ''))
-      .map(r => ({ driveId: r.parentReference.driveId, itemId: r.id, name: r.name, webUrl: r.webUrl, when: r.lastModifiedDateTime }));
+    q = norm(q);
+    const words = nameKey(q).split(/[\s,;/\\]+/).filter(w => w.length > 1).slice(0, 8);
+    const qs = [q || 'Test_Script'];
+    const pre = words.map(w => w.replace(/[^\p{L}\p{N}]/gu, '')).filter(w => w.length > 1).map(w => w + '*').join(' ');
+    if (pre && pre !== q) qs.push(pre);
+    const res = await Promise.all(qs.map(s => g('POST', '/search/query', { requests: [{ entityTypes: ['driveItem'], query: { queryString: `${s} (filetype:xlsx OR filetype:xlsm)` }, from: 0, size: 50 }] })
+      .catch(e => { if (s === qs[0]) throw e; return null; })));
+    const seen = {}, out = [];
+    res.forEach(j => {
+      const hc = (((j && j.value) || [])[0] || {}).hitsContainers || [];
+      ((hc[0] && hc[0].hits) || []).forEach(h => {
+        const r = h.resource;
+        if (!r || !r.parentReference || !r.parentReference.driveId || !/\.xls[xm]$/i.test(r.name || '')) return;
+        const f = { driveId: r.parentReference.driveId, itemId: r.id, name: r.name, webUrl: r.webUrl, when: r.lastModifiedDateTime || '',
+          by: (r.lastModifiedBy && r.lastModifiedBy.user && r.lastModifiedBy.user.displayName) || '', parentId: r.parentReference.id || '' };
+        const k = f.driveId + '|' + f.itemId;
+        if (seen[k] || isClientCopy(f)) return;
+        seen[k] = 1; out.push(f);
+      });
+    });
+    out.forEach(f => {   // 2 per word in the file name, 1 per word only in the folders
+      const n = nameKey(f.name), p = nameKey(urlParts(f.webUrl).slice(0, -1).join(' '));
+      f.score = words.reduce((s, w) => s + (n.includes(w) ? 2 : p.includes(w) ? 1 : 0), 0);
+    });
+    return out.sort((a, b) => b.score - a.score || (b.when > a.when ? 1 : b.when < a.when ? -1 : 0)).slice(0, 40);
+  }
+
+  // folder browser: the folders and Excel files in one folder, with the way up
+  let DIR = null;   // { busy, err, at: { driveId, id, name, parts, up, folders, files } }
+  async function listFolder(driveId, id) {
+    const base = `/drives/${enc(driveId)}/${id ? 'items/' + enc(id) : 'root'}`;
+    const all = [];
+    const [me] = await Promise.all([g('GET', base + '?$select=id,name,webUrl,parentReference,root'), (async () => {
+      let url = base + '/children?$select=id,name,webUrl,folder,file,lastModifiedDateTime,lastModifiedBy&$top=999';
+      while (url) { const j = await g('GET', url); all.push(...(j.value || [])); url = j['@odata.nextLink'] || ''; }
+    })()]);
+    const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+    const parts = urlParts(me.webUrl), root = !!me.root || !(me.parentReference && me.parentReference.id);
+    return { driveId, id: me.id, parts, name: root ? (parts[parts.length - 1] || 'Documents') : me.name, up: root ? '' : me.parentReference.id,
+      folders: all.filter(x => x.folder && !/ - Photos$/i.test(x.name)).sort(byName).map(x => ({ id: x.id, name: x.name, n: x.folder.childCount })),
+      files: all.filter(x => x.file && /\.xls[xm]$/i.test(x.name)).sort((a, b) => cmpS(b.lastModifiedDateTime || '', a.lastModifiedDateTime || '') || byName(a, b)).map(x => ({ driveId, itemId: x.id, name: x.name, webUrl: x.webUrl, parentId: me.id,
+        when: x.lastModifiedDateTime || '', by: (x.lastModifiedBy && x.lastModifiedBy.user && x.lastModifiedBy.user.displayName) || '' })) };
+  }
+  async function browse(driveId, id) {
+    DIR = { busy: true, err: '', at: DIR && DIR.at };
+    renderDir();
+    try { DIR.at = await listFolder(driveId, id); window.scrollTo(0, 0); }
+    catch (e) {
+      DIR.err = e.kind === 'offline' ? 'No connection.' : e.kind === 'auth' ? 'Sign in again first.' : e.kind === 'notfound' ? 'This folder was not found (moved or deleted?).'
+        : e.kind === 'forbidden' ? 'You do not have access to this folder.' : e.message;
+      if (e.kind === 'auth') setNet('auth');
+    }
+    DIR.busy = false; renderDir();
+  }
+  async function browseFile(f) {   // open the folder a file is in
+    let pid = f.parentId;
+    if (!pid) {
+      DIR = { busy: true, err: '', at: null }; renderDir();
+      try { pid = ((await g('GET', `/drives/${enc(f.driveId)}/items/${enc(f.itemId)}?$select=id,parentReference`)).parentReference || {}).id || ''; }
+      catch (e) { DIR = { busy: false, err: e.kind === 'offline' ? 'No connection.' : 'The folder of this file could not be opened.', at: null }; renderDir(); return; }
+    }
+    browse(f.driveId, pid);
   }
   async function resolveLink(url) {
     const id = 'u!' + btoa(unescape(encodeURIComponent(url.trim()))).replace(/=+$/, '').replace(/\//g, '_').replace(/\+/g, '-');
@@ -1471,6 +1549,8 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
     list: '<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/></svg>',
     gear: '<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
     cam: '<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+    folder: '<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6h6l2 2.5h10V19H3z"/></svg>',
+    up: '<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
     arrow: '<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
   };
 
@@ -1649,15 +1729,35 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
         <button class="btn primary-sm" type="button" data-act="login">Sign in with Microsoft</button>
         ${D ? `<button class="btn" type="button" data-act="home">Continue offline</button>` : ''}</div></section></main>`;
   }
+  function place(parts) {   // "Site › … › Folder › Subfolder" from the folders of a web address
+    if (!parts.length) return '';
+    let site = '', rest = parts;
+    const si = parts.findIndex(s => /^(sites|teams)$/i.test(s));
+    if (si >= 0 && parts[si + 1]) { site = parts[si + 1]; rest = parts.slice(si + 3); }   // skip the library ("Shared Documents")
+    else if (/^personal$/i.test(parts[0])) { site = 'OneDrive'; rest = parts.slice(3); }
+    return [site].concat(rest.length > 2 ? ['…'] : [], rest.slice(-2)).filter(Boolean).join(' › ');
+  }
+  const brk = s => esc(s).replace(/([_.\-])/g, '$1<wbr>');   // long file names wrap at _ . - instead of mid-word
+  const slim = f => ({ driveId: f.driveId, itemId: f.itemId, name: f.name, webUrl: f.webUrl, parentId: f.parentId || '' });
+  function fileRow(f, inFolder) {
+    const cur = F && D && F.itemId === f.itemId, copy = isClientCopy(f), loc = inFolder ? '' : place(urlParts(f.webUrl).slice(0, -1));
+    const when = f.when ? 'Changed ' + fmtT(f.when) + (f.by ? ' · ' + f.by : '') : f.at ? 'Opened ' + fmtT(new Date(f.at).toISOString()) : '';
+    const data = esc(JSON.stringify(slim(f)));
+    return `<div class="frow"><button class="item" type="button" data-act="openfile" data-f="${data}"><span class="no">XLSX</span><span class="tx">${brk(f.name)}`
+      + (loc ? `<small>${esc(loc)}</small>` : '') + (when ? `<small>${esc(when)}</small>` : '')
+      + (cur ? '<small class="ok">Open now</small>' : '') + (copy ? '<small class="w">End-of-day copy: results would be written into this copy, not into the master.</small>' : '')
+      + `</span><span></span></button>${inFolder ? '' : `<button class="fbtn" type="button" data-act="browse" data-f="${data}" aria-label="Show the folder of ${esc(f.name)}">${I.folder}</button>`}</div>`;
+  }
   function viewPick() {
+    if (DIR) return viewDir();
     const recent = lsGet('files', []);
-    const row = f => `<button class="item" type="button" data-act="openfile" data-f="${esc(JSON.stringify(f))}"><span class="no">XLSX</span><span class="tx">${esc(f.name)}${f.path != null ? `<small>${esc(f.path)}</small>` : ''}</span><span></span></button>`;
     return topBar(D ? back() : '', 'Select test script', TOK && TOK.user ? TOK.user : '') + `<main class="wrap page">
       ${loadErr ? `<div class="note err-text">${esc(loadErr)}</div>` : ''}
       <div class="field"><label for="pq">Search SharePoint and OneDrive</label>
-        <div class="search"><input id="pq" type="search" value="${esc(UI.q)}" placeholder="File name, e.g. Test_Script" autocomplete="off" enterkeyhint="search"></div></div>
+        <div class="search"><input id="pq" type="search" value="${esc(UI.q)}" placeholder="Part of the name, project or folder" autocomplete="off" enterkeyhint="search"></div>
+        <small class="hint">Words in any order, e.g. <span class="mono">EMS panel v1.1</span>. ${I.folder} shows the other files in that folder.</small></div>
       <div class="items" id="picklist"></div>
-      ${recent.length ? `<h2 class="sec">Recent</h2><div class="items">${recent.map(row).join('')}</div>` : ''}
+      ${recent.length ? `<h2 class="sec">Recent</h2><div class="items">${recent.map(f => fileRow(f)).join('')}</div>` : ''}
       <section class="panel"><details class="fold"><summary>Open from a link</summary>
         <div class="panel-b" style="padding-top:0"><p class="sub">In SharePoint or the OneDrive app: More &gt; Copy link.</p>
         <div class="field"><label class="vh" for="plink">Link to the Excel file</label><input id="plink" type="url" placeholder="https://arcsom.sharepoint.com/…" autocomplete="off"></div>
@@ -1668,12 +1768,26 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
     if (PICK.err) return `<div class="empty">${esc(PICK.err)}</div>`;
     if (PICK.busy && !PICK.list) return '<div class="empty">Searching</div>';
     if (!PICK.list) return '';
-    if (!PICK.list.length) return '<div class="empty">No Excel file found. Try another part of the file name.</div>';
-    return PICK.list.map(f => {
-      const path = decodeURIComponent(String(f.webUrl || '').replace(/^https:\/\/[^/]+/, '').replace(/\/[^/]*$/, ''));
-      return `<button class="item" type="button" data-act="openfile" data-f="${esc(JSON.stringify(f))}"><span class="no">XLSX</span><span class="tx">${esc(f.name)}<small>${esc(path)}${f.when ? ' · ' + esc(fmtT(f.when)) : ''}</small></span><span></span></button>`;
-    }).join('');
+    if (!PICK.list.length) return '<div class="empty">No Excel file found. Try fewer words, or open the folder of a recent file with the folder button.</div>';
+    const n = PICK.list.length, shown = PICK.more ? PICK.list : PICK.list.slice(0, 8);
+    return `<div class="grouphdr">${pl(n, 'result')}${PICK.busy ? ' · searching' : ''}</div>` + shown.map(f => fileRow(f)).join('')
+      + (shown.length < n ? `<button class="item more" type="button" data-act="pickmore">Show ${n - shown.length} more</button>` : '');
   }
+  function viewDir() {
+    const a = DIR.at;
+    return topBar(btn('dirclose', I.back, 'Back to search'), a ? a.name : 'Folder', a ? place(a.parts.slice(0, -1)) : '') + `<main class="wrap page">
+      ${DIR.err ? `<div class="note err-note">${esc(DIR.err)}</div>` : ''}
+      ${DIR.busy && !a ? '<div class="empty">Opening the folder</div>' : ''}
+      ${a ? `<div class="items${DIR.busy ? ' busy' : ''}" aria-busy="${DIR.busy}">
+        ${a.up ? `<button class="item dir" type="button" data-act="dir" data-d="${esc(a.driveId)}" data-i="${esc(a.up)}"><span class="no">${I.up}</span><span class="tx">Up one folder<small>${esc(a.parts[a.parts.length - 2] || '')}</small></span><span></span></button>` : ''}
+        ${a.folders.map(x => `<button class="item dir" type="button" data-act="dir" data-d="${esc(a.driveId)}" data-i="${esc(x.id)}"><span class="no">${I.folder}</span><span class="tx">${brk(x.name)}${x.n != null ? `<small>${pl(x.n, 'item')}</small>` : ''}</span><span class="chev">${I.next}</span></button>`).join('')}
+        ${a.files.length && a.folders.length ? `<div class="grouphdr">${pl(a.files.length, 'Excel file')}${a.files.length > 1 ? ', newest first' : ''}</div>` : ''}
+        ${a.files.map(f => fileRow(f, true)).join('')}
+        ${!a.folders.length && !a.files.length ? '<div class="empty">No folders or Excel files here.</div>' : ''}
+      </div>` : ''}
+    </main>`;
+  }
+  function renderDir() { if (S.view === 'pick') render(); }
   function renderPickList() { const el = document.getElementById('picklist'); if (el) { el.innerHTML = pickRows(); el.hidden = !el.innerHTML; } }
 
   function viewHome() {
@@ -1973,7 +2087,7 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
     app.innerHTML = html;
     if (S.view === 'test') bindTest(dir);
     if (S.view === 'list') bindList();
-    if (S.view === 'pick') bindPick();
+    if (S.view === 'pick' && !DIR) bindPick();
   }
   function typing() { const a = document.activeElement; return !!(a && /^(remark|q|pq|plink|tester)$/.test(a.id)); }
   function refresh() {   // new data from the Excel: re-render unless the user is typing
@@ -2095,8 +2209,12 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
       case 'syncnow': toast('Synchronising'); flush(); poll(true); uploadPhotos(); break;
       case 'login': login(); break;
       case 'logout': logout(); break;
-      case 'pick': loadErr = ''; PICK = { busy: false, list: null, err: '' }; go('pick'); break;
-      case 'openfile': { try { openFile(JSON.parse(b.dataset.f)); } catch (e) { } break; }
+      case 'pick': loadErr = ''; DIR = null; PICK = { busy: false, list: null, err: '' }; go('pick'); break;
+      case 'openfile': { try { const f = JSON.parse(b.dataset.f); DIR = null; openFile(f); } catch (e) { } break; }
+      case 'browse': { try { browseFile(JSON.parse(b.dataset.f)); } catch (e) { } break; }
+      case 'dir': browse(b.dataset.d, b.dataset.i); break;
+      case 'dirclose': DIR = null; render(); window.scrollTo(0, 0); break;
+      case 'pickmore': PICK.more = true; renderPickList(); break;
       case 'openlink': {
         const u = (document.getElementById('plink') || {}).value || '';
         if (!/^https:\/\//.test(u.trim())) { toast('Paste an https:// link to the Excel file'); break; }
