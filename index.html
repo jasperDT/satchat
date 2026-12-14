@@ -290,6 +290,23 @@ details.method p { margin: 0; padding: 0 12px 12px; }
 .field.remark textarea[aria-invalid="true"] { border-color: var(--fail); box-shadow: inset 0 0 0 1px var(--fail); }
 .needc { margin: 6px 0 0; font-size: 13px; line-height: 1.35; font-weight: 600; color: var(--fail); }
 .note.warn-note { border-left: 4px solid var(--warn); background: var(--warn-bg); color: var(--fg); margin-bottom: 8px; }
+/* end of day */
+.eod { display: grid; gap: 12px; }
+.eod #eodbox { display: grid; gap: 12px; }
+.note.ok-note { border-left: 4px solid var(--pass); background: var(--pass-bg); color: var(--fg); display: grid; gap: 6px; overflow-wrap: anywhere; }
+.note.err-note { border-left: 4px solid var(--fail); background: var(--fail-bg); color: var(--fg); }
+.ok-note .eodmeta { font-size: 13px; color: var(--muted); }
+.ok-note details { font-size: 13px; color: var(--muted); }
+.ok-note summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+.ok-note ul { margin: 4px 0 0; padding-left: 18px; }
+.ok-note .btn { margin-top: 4px; }
+.eodrun { display: grid; gap: 8px; padding: 12px 16px; border: 1px solid var(--line); background: var(--surface-2); }
+.eodrun small { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.eodbar { height: 8px; background: var(--line); overflow: hidden; }
+.eodbar span { display: block; height: 100%; background: var(--pass); transition: width .3s; }
+.eodbar.busy span { width: 35% !important; animation: eodbusy 1.2s ease-in-out infinite; }
+@keyframes eodbusy { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) { .eodbar span { transition: none; } .eodbar.busy span { animation: none; width: 100% !important; opacity: .5; } }
 .quick { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 4px -16px 0; padding: 0 16px; -webkit-overflow-scrolling: touch; }
 .quick::-webkit-scrollbar { display: none; }
 .quick button { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--surface-2); font-size: 14px; white-space: nowrap; }
@@ -963,6 +980,378 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
     } catch (e) { toast('Delete failed: ' + e.message, null, null, 5000); }
   }
 
+  /* ---------- end of day: a dated client copy in "Client updates" next to the Excel ----------
+     The same file tools/endofday.py makes on the PC: the master byte for byte, plus the sheet PHOTO EVIDENCE
+     (one row per test, its photos side by side, made smaller for the client). The master itself is only read;
+     running it again on the same day replaces that day's copy. */
+  const EOD_DIR = 'Client updates', EOD_PX = 1280, EOD_Q = 0.7;
+  const EOD = { busy: false, step: '', at: 0, of: 0, unit: '', res: null, err: '' };
+  const eodErr = msg => Object.assign(new Error(msg), { kind: 'eod' });
+  const pad2 = n => String(n).padStart(2, '0');
+  const eodName = d => `${F.name.replace(/\.xls[xm]$/i, '')}_${pad2(d.getDate())}${pad2(d.getMonth() + 1)}${d.getFullYear()}.xlsx`;
+  function eodStep(step, at, of, unit) { Object.assign(EOD, { step, at: at || 0, of: of || 0, unit: unit || '' }); eodShow(); }
+
+  // zip: read the central directory; untouched parts are copied with their compressed bytes, new parts are stored
+  function unzip(buf) {
+    const b = new Uint8Array(buf), dv = new DataView(buf), td = new TextDecoder();
+    let e = b.length - 22;
+    while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw eodErr('The test script is not a valid .xlsx file.');
+    const n = dv.getUint16(e + 10, true), out = [];
+    let p = dv.getUint32(e + 16, true);
+    for (let i = 0; i < n; i++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) throw eodErr('The test script is not a valid .xlsx file.');
+      const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+      const csize = dv.getUint32(p + 20, true), ds = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+      out.push({ name: td.decode(b.subarray(p + 46, p + 46 + nl)), flags: dv.getUint16(p + 8, true), method: dv.getUint16(p + 10, true),
+        time: dv.getUint16(p + 12, true), date: dv.getUint16(p + 14, true), crc: dv.getUint32(p + 16, true), csize, usize: dv.getUint32(p + 24, true),
+        raw: b.subarray(ds, ds + csize) });
+      p += 46 + nl + xl + cl;
+    }
+    return out;
+  }
+  async function inflate(e) {
+    if (e.method === 0) return e.raw;
+    if (e.method !== 8) throw eodErr('The test script uses a compression this phone cannot read.');
+    if (typeof DecompressionStream === 'undefined') throw eodErr('This browser is too old for End of day. Update iOS (16.4 or later) and try again.');
+    return new Uint8Array(await new Response(new Blob([e.raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+  }
+  let CRCT = null;
+  function crc32(b) {
+    if (!CRCT) { CRCT = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; CRCT[n] = c >>> 0; } }
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < b.length; i++) c = CRCT[(c ^ b[i]) & 255] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  function zEntry(name, data, like) {
+    const d = typeof data === 'string' ? new TextEncoder().encode(data) : data, t = new Date();
+    return { name, flags: 0, method: 0, crc: crc32(d), csize: d.length, usize: d.length, raw: d,
+      time: like ? like.time : (t.getHours() << 11) | (t.getMinutes() << 5) | (t.getSeconds() >> 1),
+      date: like ? like.date : ((t.getFullYear() - 1980) << 9) | ((t.getMonth() + 1) << 5) | t.getDate() };
+  }
+  function zip(entries) {
+    const te = new TextEncoder(), parts = [], cd = [];
+    let off = 0;
+    for (const e of entries) {
+      const nm = te.encode(e.name), fl = (e.flags & 0x0806) | (/[^\x20-\x7e]/.test(e.name) ? 0x800 : 0);   // no data descriptor
+      const h = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, fl, true); h.setUint16(8, e.method, true);
+      h.setUint16(10, e.time, true); h.setUint16(12, e.date, true); h.setUint32(14, e.crc, true); h.setUint32(18, e.csize, true);
+      h.setUint32(22, e.usize, true); h.setUint16(26, nm.length, true);
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, fl, true); c.setUint16(10, e.method, true);
+      c.setUint16(12, e.time, true); c.setUint16(14, e.date, true); c.setUint32(16, e.crc, true); c.setUint32(20, e.csize, true);
+      c.setUint32(24, e.usize, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+      parts.push(h.buffer, nm, e.raw); cd.push(c.buffer, nm);
+      off += 30 + nm.length + e.raw.length;
+    }
+    const size = cd.reduce((n, x) => n + x.byteLength, 0), end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+    end.setUint32(12, size, true); end.setUint32(16, off, true);
+    return new Blob(parts.concat(cd, [end.buffer]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  }
+
+  // the PHOTO EVIDENCE sheet: same layout, styles and names as tools/fotoblad.py
+  const PHS = { name: 'PHOTO EVIDENCE', rid: 'rIdFATphotos', sheet: 'xl/worksheets/sheetFATphotos.xml', srels: 'xl/worksheets/_rels/sheetFATphotos.xml.rels',
+    drw: 'xl/drawings/drawingFATphotos.xml', drels: 'xl/drawings/_rels/drawingFATphotos.xml.rels', media: 'xl/media/fatphoto_' };
+  const NSM = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', NSR = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const NSP = 'http://schemas.openxmlformats.org/package/2006/relationships', RTY = NSR + '/', XHEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n';
+  const BOXW = 280, BOXH = 210, EMU = 9525, GAP = 8, PAD = 4, AREA_W = 490;
+  const TEXT_COLS = [['Test n°', 10], ['Sheet', 15], ['Row', 5], ['Description', 40], ['Passed?', 8], ['Comment', 30]];
+  const xe = s => String(s == null ? '' : s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pyRound = v => { const f = Math.floor(v), d = v - f; return d > 0.5 ? f + 1 : d < 0.5 ? f : (f % 2 ? f + 1 : f); };   // Python's round()
+  const cmpS = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+  function phStyles(st) {
+    const mf = /(<fonts\b[^>]*>)([\s\S]*?)(<\/fonts>)/.exec(st);
+    if (!mf) throw eodErr('Unexpected styles in the test script.');
+    const fonts = mf[2].match(/<font\b[^>]*\/>|<font\b[^>]*>[\s\S]*?<\/font>/g) || [], f0 = fonts[0];
+    const bold = f0.includes('<b/>') ? f0 : f0.replace(/^(<font\b[^>]*>)/, '$1<b/>');
+    let link = f0.replace(/<color\b[^>]*\/>/g, '').replace(/^(<font\b[^>]*>)/, '$1<u/>');
+    link = link.includes('<name') ? link.replace(/(<name\b)/, '<color rgb="FF0563C1"/>$1') : link.replace('</font>', '<color rgb="FF0563C1"/></font>');
+    const ids = {};
+    for (const [k, f] of [['bold', bold], ['link', link]]) { let i = fonts.indexOf(f); if (i < 0) { fonts.push(f); i = fonts.length - 1; } ids[k] = i; }
+    st = st.slice(0, mf.index) + mf[1].replace(/\bcount="\d+"/, () => `count="${fonts.length}"`) + fonts.join('') + mf[3] + st.slice(mf.index + mf[0].length);
+    const mx = /(<cellXfs\b[^>]*>)([\s\S]*?)(<\/cellXfs>)/.exec(st);
+    if (!mx) throw eodErr('Unexpected styles in the test script.');
+    const xfs = mx[2].match(/<xf\b[^>]*?\/>|<xf\b[^>]*>[\s\S]*?<\/xf>/g) || [];
+    const want = {
+      head: `<xf numFmtId="0" fontId="${ids.bold}" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top"/></xf>`,
+      wrap: '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>',
+      date: '<xf numFmtId="22" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top"/></xf>',
+      link: `<xf numFmtId="0" fontId="${ids.link}" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top"/></xf>`,
+    };
+    const s = {};
+    for (const k in want) { let i = xfs.indexOf(want[k]); if (i < 0) { xfs.push(want[k]); i = xfs.length - 1; } s[k] = i; }
+    st = st.slice(0, mx.index) + mx[1].replace(/\bcount="\d+"/, () => `count="${xfs.length}"`) + xfs.join('') + mx[3] + st.slice(mx.index + mx[0].length);
+    return [st, s];
+  }
+  function phLayout(photos) {   // left to right, a new line when AREA_W is full; returns the height in px
+    let x = PAD, y = PAD, lh = 0;
+    for (const p of photos) {
+      const sc = Math.min(BOXW / p.w, BOXH / p.h);
+      p.dw = Math.max(1, pyRound(p.w * sc)); p.dh = Math.max(1, pyRound(p.h * sc));
+      if (x > PAD && x + p.dw > PAD + AREA_W) { x = PAD; y += lh + GAP; lh = 0; }
+      p.x = x; p.y = y; x += p.dw + GAP; lh = Math.max(lh, p.dh);
+    }
+    return y + lh + PAD;
+  }
+  function phSheet(groups, s) {
+    const c = (ref, v, st) => v == null || v === '' ? `<c r="${ref}" s="${st}"/>` : typeof v === 'number' ? `<c r="${ref}" s="${st}"><v>${v}</v></c>`
+      : `<c r="${ref}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${xe(v)}</t></is></c>`;
+    const hdr = TEXT_COLS.map(x => x[0]).concat(['Photos', 'Taken', 'File']);
+    const widths = TEXT_COLS.map(x => x[1]).concat([Math.ceil((AREA_W + 2 * PAD - 5) / 7) + 1, 19, 52]);
+    let rows = '<row r="1">' + hdr.map((h, i) => c(colL(i) + '1', h, s.head)).join('') + '</row>', links = '', anchors = '', drels = '', n = 0;
+    groups.forEach((g, gi) => {
+      const r = gi + 2, p0 = g[0], height = phLayout(g);
+      const notes = Array.from(new Set(g.filter(p => p.note).map(p => p.note))).sort(cmpS);
+      rows += `<row r="${r}" ht="${Math.max(height * 0.75, 15 * g.length + 3).toFixed(2)}" customHeight="1">`;
+      rows += c('A' + r, p0.no, p0.sheet ? s.link : s.wrap) + c('B' + r, p0.sheet, s.wrap) + c('C' + r, p0.row || '', s.wrap);
+      rows += c('D' + r, p0.desc, s.wrap) + c('E' + r, p0.passed, s.wrap);
+      rows += c('F' + r, (p0.comment ? [p0.comment] : []).concat(notes.map(x => `[${x}]`)).join('\n'), s.wrap);
+      rows += `<c r="G${r}" s="${s.wrap}"/>`;
+      rows += c('H' + r, g.map(p => p.taken || '?').join('\n'), s.wrap) + c('I' + r, g.map(p => p.file).join('\n'), s.wrap) + '</row>';
+      if (p0.sheet) links += `<hyperlink ref="A${r}" location="${xe(`'${p0.sheet.replace(/'/g, "''")}'!A${p0.row}`)}" display="${xe(p0.no)}"/>`;
+      for (const p of g) {
+        n++; p.media = `fatphoto_${n}.${p.ext}`;
+        drels += `<Relationship Id="rId${n}" Type="${RTY}image" Target="../media/${p.media}"/>`;
+        anchors += `<xdr:oneCellAnchor><xdr:from><xdr:col>6</xdr:col><xdr:colOff>${p.x * EMU}</xdr:colOff><xdr:row>${r - 1}</xdr:row><xdr:rowOff>${p.y * EMU}</xdr:rowOff></xdr:from>`
+          + `<xdr:ext cx="${p.dw * EMU}" cy="${p.dh * EMU}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${n + 1}" name="Photo ${n}" descr="${xe(`${p.no} ${p.desc} (${p.file})`)}"/>`
+          + `<xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId${n}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>`
+          + `<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${p.dw * EMU}" cy="${p.dh * EMU}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`;
+      }
+    });
+    const last = groups.length + 1, cols = widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('');
+    const sheet = XHEAD + `<worksheet xmlns="${NSM}" xmlns:r="${NSR}"><sheetPr><tabColor rgb="FF3250FF"/><pageSetUpPr fitToPage="1"/></sheetPr>`
+      + `<dimension ref="A1:I${last}"/>`
+      + '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+      + `<sheetFormatPr defaultRowHeight="15"/><cols>${cols}</cols><sheetData>${rows}</sheetData>`
+      + (links ? `<hyperlinks>${links}</hyperlinks>` : '')
+      + '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/>'
+      + '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>'
+      + '<headerFooter><oddFooter>&amp;L&amp;8&amp;F - &amp;A&amp;R&amp;8Page &amp;P of &amp;N</oddFooter></headerFooter>'
+      + (groups.length ? `<ignoredErrors><ignoredError sqref="A2:A${last}" numberStoredAsText="1"/></ignoredErrors>` : '')
+      + (groups.length ? '<drawing r:id="rId1"/>' : '') + '</worksheet>';
+    return [sheet,
+      XHEAD + `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${NSR}">${anchors}</xdr:wsDr>`,
+      XHEAD + `<Relationships xmlns="${NSP}"><Relationship Id="rId1" Type="${RTY}drawing" Target="../drawings/drawingFATphotos.xml"/></Relationships>`,
+      XHEAD + `<Relationships xmlns="${NSP}">${drels}</Relationships>`];
+  }
+  const sheetTags = wbx => wbx.match(/<sheet\b[^>]*>/g) || [];
+  const tagName = t => /\bname="([^"]*)"/.exec(t)[1].replace(/&amp;/g, '&');
+  function phOurs(wbx, rels) {   // false: no PHOTO EVIDENCE sheet yet; true: there is one and it is ours
+    for (const t of sheetTags(wbx)) if (tagName(t) === PHS.name) {
+      const rid = /\b\w+:id="([^"]+)"/.exec(t)[1], tgt = new RegExp(`<Relationship\\b[^>]*\\bId="${reEsc(rid)}"[^>]*>`).exec(rels);
+      if (!tgt || !tgt[0].includes('sheetFATphotos.xml')) throw eodErr('The test script already has a sheet "PHOTO EVIDENCE" that ARCSOM Commissioning did not make. Rename that sheet first.');
+      return true;
+    }
+    return false;
+  }
+  function phNames(wbx, last) {   // print area A:H (File stays off paper) and the header row on every page
+    const idx = sheetTags(wbx).map(tagName).indexOf(PHS.name), q = `'${PHS.name}'`;
+    const defs = [['_xlnm.Print_Area', `${q}!$A$1:$H$${last}`], ['_xlnm.Print_Titles', `${q}!$1:$1`]];
+    for (const [nm] of defs) wbx = wbx.replace(new RegExp(`<definedName\\b(?=[^>]*\\bname="${reEsc(nm)}")(?=[^>]*\\blocalSheetId="${idx}")[^>]*>[^<]*</definedName>`, 'g'), '');
+    const add = defs.map(([nm, ref]) => `<definedName name="${nm}" localSheetId="${idx}">${xe(ref)}</definedName>`).join('');
+    if (/<definedNames\s*\/>/.test(wbx)) return wbx.replace(/<definedNames\s*\/>/, () => '<definedNames>' + add + '</definedNames>');
+    if (/<definedNames\b[^>]*>/.test(wbx)) return wbx.replace(/<definedNames\b[^>]*>/, m => m + add);
+    const anchor = wbx.includes('</externalReferences>') ? '</externalReferences>' : '</sheets>';
+    return wbx.replace(anchor, () => anchor + '<definedNames>' + add + '</definedNames>');
+  }
+  async function phAssemble(buf, photos, groups) {
+    const ents = unzip(buf), byName = {};
+    ents.forEach(e => { byName[e.name] = e; });
+    const rd = async n => { if (!byName[n]) throw eodErr('Unexpected structure in the test script (' + n + ').'); return new TextDecoder().decode(await inflate(byName[n])); };
+    let wbx = await rd('xl/workbook.xml'), rels = await rd('xl/_rels/workbook.xml.rels'), ct = await rd('[Content_Types].xml'), st = await rd('xl/styles.xml');
+    const rpre = new RegExp(`xmlns:(\\w+)="${reEsc(NSR)}"`).exec(wbx);
+    if (!rpre) throw eodErr('Unexpected workbook.xml in the test script.');
+    if (!phOurs(wbx, rels)) {   // the photo sheet goes last
+      const sid = Math.max(0, ...(wbx.match(/<sheet\b[^>]*\bsheetId="\d+"/g) || []).map(t => +/sheetId="(\d+)"/.exec(t)[1])) + 1;
+      wbx = wbx.replace('</sheets>', () => `<sheet name="${PHS.name}" sheetId="${sid}" ${rpre[1]}:id="${PHS.rid}"/></sheets>`);
+      if (!rels.includes(`Id="${PHS.rid}"`)) rels = rels.replace('</Relationships>', () => `<Relationship Id="${PHS.rid}" Type="${RTY}worksheet" Target="worksheets/sheetFATphotos.xml"/></Relationships>`);
+    }
+    const [st2, s] = phStyles(st); st = st2;
+    const [sheet, drawing, srels, drels] = phSheet(groups, s);
+    wbx = phNames(wbx, groups.length + 1);
+    const parts = [[PHS.sheet, sheet], [PHS.srels, srels], [PHS.drw, drawing], [PHS.drels, drels]];
+    const ctAdd = (x, tag, attr, val, typ) => new RegExp(`<${tag}\\b[^>]*\\b${attr}="${reEsc(val)}"`, 'i').test(x) ? x : x.replace('</Types>', () => `<${tag} ${attr}="${val}" ContentType="${typ}"/></Types>`);
+    for (const [ext, typ] of [['jpeg', 'image/jpeg'], ['png', 'image/png']]) if (photos.some(p => p.ext === ext)) ct = ctAdd(ct, 'Default', 'Extension', ext, typ);
+    ct = ctAdd(ct, 'Override', 'PartName', '/' + PHS.sheet, 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml');
+    ct = ctAdd(ct, 'Override', 'PartName', '/' + PHS.drw, 'application/vnd.openxmlformats-officedocument.drawing+xml');
+    const dp = new DOMParser();   // every XML we made or edited must be well-formed
+    for (const [nm, x] of [['workbook.xml', wbx], ['workbook.xml.rels', rels], ['[Content_Types].xml', ct], ['styles.xml', st]].concat(parts))
+      if (dp.parseFromString(x, 'application/xml').getElementsByTagName('parsererror').length) throw eodErr('Internal error in ' + nm + '. Nothing was written.');
+    const repl = { 'xl/workbook.xml': wbx, 'xl/_rels/workbook.xml.rels': rels, '[Content_Types].xml': ct, 'xl/styles.xml': st }, mine = new Set(parts.map(p => p[0]));
+    const out = [];
+    for (const e of ents) {
+      if (e.name.startsWith(PHS.media) || mine.has(e.name)) continue;   // an earlier photo sheet: rewritten below
+      out.push(repl[e.name] != null ? zEntry(e.name, repl[e.name], e) : e);
+    }
+    parts.forEach(([nm, x]) => out.push(zEntry(nm, x)));
+    photos.forEach(p => out.push(zEntry('xl/media/' + p.media, p.data)));
+    return zip(out);
+  }
+
+  // photos: every photo in "<Excel name> - Photos", matched to its test by sheet + test n° (the row is only a hint)
+  async function fetchBlob(url) {
+    for (let t = 0; ; t++) {
+      let r;
+      try { r = await fetch(url); }
+      catch (e) { if (t < 2) { await sleep(1500 * (t + 1)); continue; } throw Object.assign(new Error('No connection'), { kind: 'offline' }); }
+      if (r.ok) return r.blob();
+      if (t < 2 && r.status >= 500) { await sleep(1500 * (t + 1)); continue; }
+      throw eodErr('A download from SharePoint failed (HTTP ' + r.status + ').');
+    }
+  }
+  const dlUrl = async x => x['@microsoft.graph.downloadUrl'] || (await g('GET', `/drives/${enc(F.driveId)}/items/${enc(x.id)}`))['@microsoft.graph.downloadUrl'];
+  async function eodPhotos() {
+    let list = [];
+    try {
+      let url = `/drives/${enc(F.driveId)}/items/${enc(await photoFolderId(false))}/children?$top=999`;
+      while (url) { const j = await g('GET', url); list = list.concat(j.value || []); url = j['@odata.nextLink'] || ''; }
+    } catch (e) { if (e.kind !== 'notfound') throw e; }
+    list = list.filter(x => !x.folder && /\.(jpe?g|png)$/i.test(x.name || '')).sort((a, b) => cmpS(a.name, b.name));
+    const tests = {}, bySafe = {}, order = {};
+    D.sheets.forEach((sh, i) => { tests[sh.name] = {}; bySafe[safeName(sh.name)] = sh.name; order[sh.name] = i; });
+    items.forEach(it => { tests[D.sheets[it.si].name][it.row] = it; });
+    const total = list.reduce((n, x) => n + (x.size || 0), 0), recs = [];
+    let next = 0, got = 0;
+    eodStep('Downloading photos', 0, total, 'MB');
+    const worker = async () => {
+      while (next < list.length) {
+        const x = list[next++], blob = await fetchBlob(await dlUrl(x));
+        const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1', await blob.arrayBuffer())), v => v.toString(16).padStart(2, '0')).join('');
+        recs.push({ file: x.name, blob, hash, before: blob.size });
+        got += x.size || blob.size; eodStep('Downloading photos', got, Math.max(total, got), 'MB');
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    for (const it of recs) {   // which test each photo belongs to
+      Object.assign(it, { sheet: '', row: 0, no: '', desc: '', passed: '', comment: '', taken: '', tk: '', note: '' });
+      const m = /^(.+) r(\d+) - (.*?) - (\d{4})-(\d{2})-(\d{2}) (\d{2})(\d{2})(\d{2})/.exec(it.file);
+      if (!m) { it.note = 'file name not created by ARCSOM Commissioning'; continue; }
+      it.taken = `${m[6]}/${m[5]}/${m[4]} ${m[7]}:${m[8]}:${m[9]}`; it.tk = m.slice(4, 10).join('');
+      const sheet = bySafe[m[1]], row = +m[2], no = m[3];
+      it.no = no;
+      if (!sheet) { it.note = `sheet "${m[1]}" not found`; continue; }
+      const t = tests[sheet];
+      let hit = 0;
+      if (t[row] && safeName(t[row].no) === no) hit = row;
+      else {   // rows inserted/removed since the photo was taken: find the test by its number
+        const cand = Object.keys(t).map(Number).filter(r => safeName(t[r].no) === no);
+        if (cand.length) hit = cand.reduce((a, b) => Math.abs(b - row) < Math.abs(a - row) ? b : a);
+        if (cand.length > 1) it.note = 'row uncertain: this test n° appears more than once';
+        else if (!cand.length) it.note = 'test not found in the Excel any more';
+      }
+      if (hit) { const x = t[hit], e = eff(x); Object.assign(it, { sheet, row: hit, no: x.no, desc: x.d, passed: e.s ? V[e.s] : '', comment: str(e.c) }); }
+    }
+    // the same photo twice (an upload retried after a lost response left "<name> 1.jpg"): keep the plainest name
+    const seen = {}, uniq = [], skipped = [];
+    recs.sort((a, b) => a.file.length - b.file.length || cmpS(a.file, b.file)).forEach(r => {
+      if (seen[r.hash]) skipped.push(`${r.file} (same photo as ${seen[r.hash]})`); else { seen[r.hash] = r.file; uniq.push(r); }
+    });
+    // smaller copies for the client file: longest side 1280 px, JPEG 70 % (the originals stay as they are)
+    const cv = document.createElement('canvas'), ok = [];
+    for (let i = 0; i < uniq.length; i++) {
+      eodStep('Making the photos smaller', i, uniq.length, '');
+      const p = uniq[i], url = URL.createObjectURL(p.blob);
+      try {
+        const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; });
+        const sc = Math.min(1, EOD_PX / Math.max(img.naturalWidth, img.naturalHeight));
+        cv.width = Math.max(1, Math.round(img.naturalWidth * sc)); cv.height = Math.max(1, Math.round(img.naturalHeight * sc));
+        const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
+        const b = await new Promise(res => cv.toBlob(res, 'image/jpeg', EOD_Q));
+        if (!b) throw new Error('toBlob');
+        Object.assign(p, { data: new Uint8Array(await b.arrayBuffer()), w: cv.width, h: cv.height, ext: 'jpeg' });
+        ok.push(p);
+      } catch (e) { skipped.push(p.file + ' (not a readable photo)'); }
+      finally { URL.revokeObjectURL(url); p.blob = null; }
+    }
+    cv.width = cv.height = 0;
+    ok.sort((a, b) => ((a.sheet in order ? order[a.sheet] : 999) - (b.sheet in order ? order[b.sheet] : 999)) || ((a.row || 1e6) - (b.row || 1e6))
+      || cmpS(a.tk || '~', b.tk || '~') || cmpS(a.file, b.file));
+    const groups = [], at = {};
+    ok.forEach(p => { const k = p.row ? p.sheet + '\u0000' + p.row : '\u0001' + p.file; if (!(k in at)) { at[k] = groups.length; groups.push([]); } groups[at[k]].push(p); });
+    return { photos: ok, groups, skipped };
+  }
+
+  async function eodFolder() {
+    const base = `/drives/${enc(F.driveId)}/items/${enc(F.parentId)}`, get = async () => (await g('GET', `${base}:/${enc(EOD_DIR)}?$select=id`)).id;
+    try { return await get(); }
+    catch (e) {
+      if (e.kind !== 'notfound') throw e;
+      try { return (await g('POST', `${base}/children`, { name: EOD_DIR, folder: {}, '@microsoft.graph.conflictBehavior': 'fail' })).id; }
+      catch (e2) { if (e2.status === 409) return get(); throw e2; }
+    }
+  }
+  async function eodUpload(fid, name, blob) {   // upload session: works for any size, in pieces of 3.75 MB
+    const s = await g('POST', `/drives/${enc(F.driveId)}/items/${enc(fid)}:/${enc(name)}:/createUploadSession`, { item: { '@microsoft.graph.conflictBehavior': 'replace' } });
+    const CH = 12 * 320 * 1024;
+    for (let a = 0; a < blob.size; a += CH) {
+      const b = Math.min(blob.size, a + CH), range = `bytes ${a}-${b - 1}/${blob.size}`;
+      eodStep('Saving the copy in SharePoint', a, blob.size, 'MB');
+      let r;
+      for (let t = 0; ; t++) {
+        try { r = MOCK ? await MOCK('UPLOAD', s.uploadUrl, blob.slice(a, b), range) : await fetch(s.uploadUrl, { method: 'PUT', headers: { 'Content-Range': range }, body: blob.slice(a, b) }); }
+        catch (e) { if (t < 3) { await sleep(2000 * (t + 1)); continue; } throw Object.assign(new Error('No connection'), { kind: 'offline' }); }
+        if ([500, 502, 503, 504].includes(r.status) && t < 3) { await sleep(2000 * (t + 1)); continue; }
+        break;
+      }
+      if (r.status === 423 || r.status === 409) throw eodErr(`"${name}" is open (in Excel) or locked, so it cannot be replaced. Close it and try again.`);
+      if (!r.ok) throw eodErr('Saving the copy in SharePoint failed (HTTP ' + r.status + ').');
+      if (b === blob.size) return r.json();
+    }
+  }
+
+  async function endOfDay() {
+    if (EOD.busy || !F || !D) return;
+    Object.assign(EOD, { busy: true, err: '', res: null });
+    let awake = null;   // a locked phone pauses the page: keep the screen on while this runs
+    try { if (navigator.wakeLock) awake = await navigator.wakeLock.request('screen'); } catch (e) { }
+    try {
+      if (!signedIn()) throw authErr();
+      if (!F.parentId) throw eodErr('The folder of the test script is not known yet. Wait until it is synchronised and try again.');
+      // 1. everything recorded on this phone goes into SharePoint first
+      eodStep('Writing the last results');
+      for (let i = 0; i < 3 && (pendKeys().length || PHQ.length || flushing || photoBusy); i++) {
+        while (flushing || photoBusy) await sleep(250);
+        await flush(); await uploadPhotos();
+      }
+      while (flushing || photoBusy) await sleep(250);
+      const nc = Object.keys(CONF).length, np = pendKeys().length;
+      if (nc) throw eodErr(`First resolve the ${pl(nc, 'conflict')} (tap the status at the top).`);
+      if (np || PHQ.length) {
+        if (NET === 'offline') throw Object.assign(new Error('No connection'), { kind: 'offline' });
+        throw eodErr(`${np ? pl(np, 'result') : pl(PHQ.length, 'photo')} could not be written yet. Try again in a moment.`);
+      }
+      const wait = lastWrite + 15000 - Date.now();   // give SharePoint a moment to save the last write into the file
+      if (wait > 0) { eodStep('Waiting for SharePoint to save'); await sleep(wait); }
+      // 2. a fresh read, so tests and rows match the file that is copied
+      eodStep('Reading the test script');
+      await reload(true);
+      const meta = await g('GET', itemPath());
+      const buf = await (await fetchBlob(meta['@microsoft.graph.downloadUrl'])).arrayBuffer();
+      // 3. photos, 4. the copy, 5. into "Client updates"
+      const { photos, groups, skipped } = await eodPhotos();
+      eodStep('Building the client copy');
+      const out = await phAssemble(buf, photos, groups);
+      const name = eodName(new Date()), up = await eodUpload(await eodFolder(), name, out);
+      const notes = photos.filter(p => p.note).map(p => `${p.file}: ${p.note}`);
+      EOD.res = { name, url: (up && up.webUrl) || '', size: out.size, photos: photos.length, tests: groups.length, at: Date.now(),
+        before: photos.reduce((n, p) => n + p.before, 0), after: photos.reduce((n, p) => n + p.data.length, 0), skipped, notes };
+      lsSet('eod:' + F.key, EOD.res);
+      if (S.view !== 'export') toast('Client copy ready: ' + name, 'Show', () => go('export'), 7000);
+    } catch (e) {
+      EOD.err = e.kind === 'offline' ? 'No connection. Try again when the phone has signal.'
+        : e.kind === 'auth' ? 'Sign in again first (Settings).'
+        : e.kind === 'notfound' ? 'The test script or its folder was not found (moved or renamed?).'
+        : e.kind === 'forbidden' ? 'You do not have write access to the folder of the test script.'
+        : (e && e.message) || 'unknown error';
+      if (e.kind === 'offline' || e.kind === 'auth') onErr(e);
+    } finally {
+      EOD.busy = false; eodShow();
+      if (awake) awake.release().catch(() => { });
+    }
+  }
+
   /* ---------- choosing the Excel ---------- */
   function rememberFile(f) {
     const list = lsGet('files', []).filter(x => x.key !== f.key);
@@ -1307,7 +1696,7 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
         <div class="navgrid">
           <button class="navbtn${failN ? ' alert' : ''}" type="button" data-act="punch"><b>Punch list</b><small>${pl(failN, 'fail')} · ${noC ? `${noC} without comment` : pl(remN, 'comment')}</small></button>
           <button class="navbtn" type="button" data-act="all"><b>Search</b><small>${c.total} tests</small></button>
-          <button class="navbtn" type="button" data-act="export"><b>Export</b><small>CSV, summary</small></button>
+          <button class="navbtn" type="button" data-act="export"><b>End of day</b><small>Client copy, CSV</small></button>
           <button class="navbtn" type="button" data-act="settings"><b>Settings</b><small>Account, options</small></button>
         </div>
         ${meta.length ? `<section class="panel"><div class="panel-h"><span>Document</span></div>
@@ -1508,17 +1897,46 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
         <textarea class="out" id="copyout" hidden readonly></textarea>
       </main>`;
   }
-  function viewExport() {
-    const n = pendKeys().length;
-    return topBar(back(), 'Export', D.title) +
+  function viewExport() {   // End of day: the dated client copy, plus the other exports
+    const nok = items.filter(noComment);
+    return topBar(back(), 'End of day', D.title) +
       `<main class="wrap page">
-        <p class="sub">Results are written directly to the test script in SharePoint${n ? ` (${pl(n, 'result')} still pending)` : ''}. The exports below are additional copies.</p>
+        <section class="panel"><div class="panel-h"><span>Client copy</span></div><div class="panel-b eod">
+          <p class="sub">Makes <span class="mono">${esc(eodName(new Date()))}</span> in the folder <b>${esc(EOD_DIR)}</b> next to the test script: the test script as it is now, plus the sheet PHOTO EVIDENCE with every photo so far. The test script itself is not changed. Making it again today replaces today's copy.</p>
+          ${nok.length ? `<div class="note warn-note"><b>${pl(nok.length, 'fail')} without a comment</b> (${nok.slice(0, 8).map(it => esc(it.no)).join(', ')}${nok.length > 8 ? ', …' : ''}). Add what was found before sending the copy.</div>` : ''}
+          <div id="eodbox">${eodBox()}</div>
+        </div></section>
+        <h2 class="sec">Other exports</h2>
         ${F && F.webUrl ? `<a class="btn" href="${esc(F.webUrl)}" target="_blank" rel="noopener">Open the test script in Excel</a>` : ''}
         <button class="btn" type="button" data-act="csv">Download CSV</button>
         <button class="btn" type="button" data-act="copypunch">Copy summary as text</button>
         <textarea class="out" id="copyout" hidden readonly></textarea>
       </main>`;
   }
+  const mb = n => (n / 1e6).toFixed(1) + ' MB';
+  function eodBox() {
+    if (EOD.busy) {
+      const f = EOD.of ? Math.min(100, EOD.at / EOD.of * 100) : 0;
+      const nums = !EOD.of ? '' : EOD.unit === 'MB' ? `${(EOD.at / 1e6).toFixed(1)} / ${mb(EOD.of)}` : `${EOD.at} / ${EOD.of}`;
+      return `<div class="eodrun" role="status"><b>${esc(EOD.step)}</b>
+        <div class="eodbar${EOD.of ? '' : ' busy'}"><span style="width:${EOD.of ? f.toFixed(1) : 100}%"></span></div>
+        <small><span class="mono">${nums}</span><span>Keep this screen open until it is done.</span></small></div>`;
+    }
+    const r = EOD.res || (F && lsGet('eod:' + F.key, null)), fresh = !!EOD.res;
+    let h = EOD.err ? `<div class="note err-note"><b>The client copy was not made.</b> ${esc(EOD.err)}</div>` : '';
+    if (r) {
+      const when = new Date(r.at), today = when.toDateString() === new Date().toDateString();
+      const issues = (r.notes || []).length + (r.skipped || []).length;
+      h += `<div class="note ok-note"><b>${fresh ? 'Client copy ready' : 'Last client copy'}</b> <span class="mono">${esc(r.name)}</span>
+        <span class="eodmeta">${today ? 'Today' : esc(when.toLocaleDateString('en-GB'))} ${esc(hhmm(r.at))} · ${mb(r.size)} · ${pl(r.photos, 'photo')} on ${pl(r.tests, 'test')}</span>
+        ${issues ? `<details><summary>${pl(issues, 'photo note')}</summary><ul>${(r.notes || []).concat(r.skipped || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}
+        ${r.url ? `<a class="btn" href="${esc(r.url)}" target="_blank" rel="noopener">Open the client copy</a>` : ''}</div>`;
+    }
+    const n = pendKeys().length + PHQ.length;
+    h += `<button class="primary" type="button" data-act="eod"><span><b>${r && fresh ? 'Make it again' : "Make today's client copy"}</b><small>${n ? `First writes ${pl(n, 'pending item')}, then copies` : 'Copies the test script and all photos'}</small></span>${I.arrow}</button>`;
+    return h;
+  }
+  function eodShow() { const el = document.getElementById('eodbox'); if (el) el.innerHTML = eodBox(); }
   function viewSettings() {
     const tog = (k, t, s) => `<label class="toggle"><span><b>${t}</b><small>${s}</small></span><input type="checkbox" data-set="${k}"${UI[k] ? ' checked' : ''}></label>`;
     const n = pendKeys().length;
@@ -1667,7 +2085,8 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
       case 'copy': copy(b.dataset.v, 'Copied: ' + b.dataset.v); break;
       case 'delphoto': delPhoto(items[S.cur], +b.dataset.n); break;
       case 'copypunch': copy(punchText(), 'Punch list copied'); break;
-      case 'csv': saveFile(`${D.title.replace(/[^A-Za-z0-9-]+/g, '_')}_results_${new Date().toISOString().slice(0, 10)}.csv`, csv()); break;
+      case 'eod': endOfDay(); break;
+      case 'csv':saveFile(`${D.title.replace(/[^A-Za-z0-9-]+/g, '_')}_results_${new Date().toISOString().slice(0, 10)}.csv`, csv()); break;
       case 'pill':
         if (NET === 'auth') login();
         else if (Object.keys(CONF).length) go('conflicts');
