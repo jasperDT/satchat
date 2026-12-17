@@ -709,6 +709,7 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
     })));
     const at = keep && byKey[keep];
     S.cur = at ? at.idx : Math.max(0, Math.min(S.cur, items.length - 1));
+    remapPhotos();
   }
   function saveModel() { if (F && D) lsSet('model:' + F.key, { nd: D, nx: XS, cTag, readAt }); }
 
@@ -914,8 +915,35 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
     }
     return ph.thumb || '';
   }
+  // Which test a photo belongs to: sheet + test n° from its file name. The row in the name only chooses between
+  // repeated numbers (nearest row), so photos stay with their test when rows are inserted or deleted in the Excel.
+  // End of day uses the same rule, so the app and the client copy always agree.
+  const RE_PHOTO = /^(.+) r(\d+) - (.*?) - (\d{4})-(\d{2})-(\d{2}) (\d{2})(\d{2})(\d{2})/;
+  let PIDX = null;   // sheet + test n° → tests, rebuilt when the tests are read again
+  function photoTest(name) {
+    const m = RE_PHOTO.exec(name || '');
+    if (!m) return { note: 'file name not created by ARCSOM Commissioning' };
+    const sh = D && D.sheets.find(s => safeName(s.name) === m[1]);
+    if (!sh) return { m, note: `sheet "${m[1]}" not found` };
+    if (!PIDX || PIDX.items !== items) {
+      PIDX = { items, map: {} };
+      items.forEach(it => { const k = D.sheets[it.si].name + '\u0000' + safeName(it.no); (PIDX.map[k] = PIDX.map[k] || []).push(it); });
+    }
+    const row = +m[2], cand = PIDX.map[sh.name + '\u0000' + m[3]] || [];
+    if (!cand.length) return { m, note: 'test not found in the Excel any more' };
+    const exact = cand.find(it => it.row === row);
+    const it = exact || cand.reduce((a, b) => Math.abs(b.row - row) < Math.abs(a.row - row) ? b : a);
+    return { m, it, note: !exact && cand.length > 1 ? 'row uncertain: this test n° appears more than once' : '' };
+  }
+  const photoKey = (name, fallback) => { const r = photoTest(name); return r.it ? r.it.k : fallback || ''; };   // fallback: a photo not uploaded yet stays visible
+  function remapPhotos() {   // the uploaded-photo list is keyed by test; keys change when rows move
+    if (!D) return;
+    const R = {};
+    Object.values(PHR).forEach(a => a.forEach(p => { const k = photoKey(p.name); if (k) (R[k] = R[k] || []).push(p); }));
+    PHR = R;
+  }
   function photosOf(it) {
-    return (PHR[it.k] || []).concat(PHQ.filter(p => p.k === it.k).map(p => ({ l: p.l, local: true })));
+    return (PHR[it.k] || []).concat(PHQ.filter(p => photoKey(p.name, p.k) === it.k).map(p => ({ l: p.l, local: true })));
   }
   async function compress(file) {
     const src = await new Promise((res, rej) => { const img = new Image(); img.onload = () => res(img); img.onerror = rej; img.src = URL.createObjectURL(file); });
@@ -960,7 +988,8 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
           // The name is fixed when the photo is taken (row, test, second), so a retry after a lost response
           // overwrites the same file instead of creating "<name> 1.jpg" next to it.
           const j = await g('PUT', `/drives/${enc(F.driveId)}/items/${enc(fid)}:/${enc(p.name)}:/content?@microsoft.graph.conflictBehavior=replace`, b, { 'Content-Type': 'image/jpeg' });
-          const list = (PHR[p.k] = PHR[p.k] || []);
+          const k = photoKey(j.name || p.name, p.k);
+          const list = k ? (PHR[k] = PHR[k] || []) : [];
           if (!list.some(x => x.id === j.id)) list.push({ id: j.id, name: j.name, l: p.l });
         }
         PHQ.shift(); savePH();
@@ -972,14 +1001,15 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
     if (!F || !F.parentId || !D) return;
     try {
       const fid = await photoFolderId(false);
-      const j = await g('GET', `/drives/${enc(F.driveId)}/items/${enc(fid)}/children?$select=id,name&$expand=thumbnails&$top=999`);
+      const list = [];
+      let url = `/drives/${enc(F.driveId)}/items/${enc(fid)}/children?$select=id,name&$expand=thumbnails&$top=999`;
+      while (url) { const j = await g('GET', url); list.push(...(j.value || [])); url = j['@odata.nextLink'] || ''; }
       const local = {}; Object.values(PHR).forEach(a => a.forEach(p => { if (p.l) local[p.id] = p.l; }));
       const R = {};
-      (j.value || []).forEach(x => {
-        const m = /^(.+) r(\d+) - /.exec(x.name || ''); if (!m) return;
-        const sh = D.sheets.find(s => safeName(s.name) === m[1]); if (!sh) return;
+      list.forEach(x => {
+        const k = photoKey(x.name); if (!k) return;
         const th = (x.thumbnails && x.thumbnails[0] && x.thumbnails[0].medium) || {};
-        (R[sh.name + '!' + m[2]] = R[sh.name + '!' + m[2]] || []).push({ id: x.id, name: x.name, thumb: th.url || '', l: local[x.id] });
+        (R[k] = R[k] || []).push({ id: x.id, name: x.name, thumb: th.url || '', l: local[x.id] });
       });
       PHR = R; savePH();
       if (S.view === 'test') renderPhotos();
@@ -1180,7 +1210,9 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
     if (!rpre) throw eodErr('Unexpected workbook.xml in the test script.');
     if (!phOurs(wbx, rels)) {   // the photo sheet goes last
       const sid = Math.max(0, ...(wbx.match(/<sheet\b[^>]*\bsheetId="\d+"/g) || []).map(t => +/sheetId="(\d+)"/.exec(t)[1])) + 1;
-      wbx = wbx.replace('</sheets>', () => `<sheet name="${PHS.name}" sheetId="${sid}" ${rpre[1]}:id="${PHS.rid}"/></sheets>`);
+      // Excel declares the r: prefix on <workbook>; some other tools declare it on every <sheet> instead
+      const ns = new RegExp(`<workbook\\b[^>]*\\bxmlns:${rpre[1]}=`).test(wbx) ? '' : ` xmlns:${rpre[1]}="${NSR}"`;
+      wbx = wbx.replace('</sheets>', () => `<sheet name="${PHS.name}" sheetId="${sid}"${ns} ${rpre[1]}:id="${PHS.rid}"/></sheets>`);
       if (!rels.includes(`Id="${PHS.rid}"`)) rels = rels.replace('</Relationships>', () => `<Relationship Id="${PHS.rid}" Type="${RTY}worksheet" Target="worksheets/sheetFATphotos.xml"/></Relationships>`);
     }
     const [st2, s] = phStyles(st); st = st2;
@@ -1224,9 +1256,8 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
       while (url) { const j = await g('GET', url); list = list.concat(j.value || []); url = j['@odata.nextLink'] || ''; }
     } catch (e) { if (e.kind !== 'notfound') throw e; }
     list = list.filter(x => !x.folder && /\.(jpe?g|png)$/i.test(x.name || '')).sort((a, b) => cmpS(a.name, b.name));
-    const tests = {}, bySafe = {}, order = {};
-    D.sheets.forEach((sh, i) => { tests[sh.name] = {}; bySafe[safeName(sh.name)] = sh.name; order[sh.name] = i; });
-    items.forEach(it => { tests[D.sheets[it.si].name][it.row] = it; });
+    const order = {};
+    D.sheets.forEach((sh, i) => { order[sh.name] = i; });
     const total = list.reduce((n, x) => n + (x.size || 0), 0), recs = [];
     let next = 0, got = 0;
     eodStep('Downloading photos', 0, total, 'MB');
@@ -1241,22 +1272,10 @@ body:not(.in-test) #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)
     await Promise.all([worker(), worker(), worker()]);
     for (const it of recs) {   // which test each photo belongs to
       Object.assign(it, { sheet: '', row: 0, no: '', desc: '', passed: '', comment: '', taken: '', tk: '', note: '' });
-      const m = /^(.+) r(\d+) - (.*?) - (\d{4})-(\d{2})-(\d{2}) (\d{2})(\d{2})(\d{2})/.exec(it.file);
-      if (!m) { it.note = 'file name not created by ARCSOM Commissioning'; continue; }
-      it.taken = `${m[6]}/${m[5]}/${m[4]} ${m[7]}:${m[8]}:${m[9]}`; it.tk = m.slice(4, 10).join('');
-      const sheet = bySafe[m[1]], row = +m[2], no = m[3];
-      it.no = no;
-      if (!sheet) { it.note = `sheet "${m[1]}" not found`; continue; }
-      const t = tests[sheet];
-      let hit = 0;
-      if (t[row] && safeName(t[row].no) === no) hit = row;
-      else {   // rows inserted/removed since the photo was taken: find the test by its number
-        const cand = Object.keys(t).map(Number).filter(r => safeName(t[r].no) === no);
-        if (cand.length) hit = cand.reduce((a, b) => Math.abs(b - row) < Math.abs(a - row) ? b : a);
-        if (cand.length > 1) it.note = 'row uncertain: this test n° appears more than once';
-        else if (!cand.length) it.note = 'test not found in the Excel any more';
-      }
-      if (hit) { const x = t[hit], e = eff(x); Object.assign(it, { sheet, row: hit, no: x.no, desc: x.d, passed: e.s ? V[e.s] : '', comment: str(e.c) }); }
+      const r = photoTest(it.file), m = r.m;
+      it.note = r.note || '';
+      if (m) { it.taken = `${m[6]}/${m[5]}/${m[4]} ${m[7]}:${m[8]}:${m[9]}`; it.tk = m.slice(4, 10).join(''); it.no = m[3]; }
+      if (r.it) { const x = r.it, e = eff(x); Object.assign(it, { sheet: D.sheets[x.si].name, row: x.row, no: x.no, desc: x.d, passed: e.s ? V[e.s] : '', comment: str(e.c) }); }
     }
     // the same photo twice (an upload retried after a lost response left "<name> 1.jpg"): keep the plainest name
     const seen = {}, uniq = [], skipped = [];
